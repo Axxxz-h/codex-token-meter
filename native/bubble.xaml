@@ -1,0 +1,55 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Codex Token Meter" Width="260" Height="82"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="NoResize" Topmost="True" ShowActivated="False" ShowInTaskbar="False"
+        FontFamily="Microsoft YaHei UI" Foreground="#E9EFF5">
+  <Border x:Name="Shell" Margin="8" Padding="12" CornerRadius="28"
+          Background="#F217202A" BorderBrush="#526E60" BorderThickness="1">
+    <Border.Effect>
+      <DropShadowEffect Color="#000000" BlurRadius="14" ShadowDepth="3" Opacity="0.38"/>
+    </Border.Effect>
+    <StackPanel>
+      <Grid x:Name="Header" Height="40" Cursor="Hand">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="18"/><ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="*"/><ColumnDefinition Width="12"/>
+        </Grid.ColumnDefinitions>
+        <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="#8B9CAC" VerticalAlignment="Center"/>
+        <StackPanel Grid.Column="1">
+          <TextBlock Text="输出均速 · t/s" FontSize="9" Foreground="#98A9BB"/>
+          <TextBlock x:Name="OutputRate" Text="—" FontSize="17" FontWeight="SemiBold"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2">
+          <TextBlock Text="总均速 · t/s" FontSize="9" Foreground="#98A9BB"/>
+          <TextBlock x:Name="TotalRate" Text="—" FontSize="17" FontWeight="SemiBold" Foreground="#B3F2CD"/>
+        </StackPanel>
+        <TextBlock x:Name="Chevron" Grid.Column="3" Text="⌄" FontSize="11"
+                   Foreground="#91A3B5" VerticalAlignment="Center"/>
+      </Grid>
+      <StackPanel x:Name="Details" Visibility="Collapsed" Margin="0,13,0,0">
+        <Border Height="1" Background="#34434F" Margin="0,0,0,10"/>
+        <TextBlock x:Name="TaskStatus" Text="等待任务" Foreground="#B0C2D3" FontSize="11" Margin="0,0,0,9"/>
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <TextBlock Text="输入" FontSize="10" Foreground="#91A3B5"/>
+          <TextBlock x:Name="InputCount" Grid.Column="1" Text="—" FontSize="11"/>
+        </Grid>
+        <Grid Margin="0,7,0,0">
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <TextBlock Text="输出" FontSize="10" Foreground="#91A3B5"/>
+          <TextBlock x:Name="OutputCount" Grid.Column="1" Text="—" FontSize="11"/>
+        </Grid>
+        <Grid Margin="0,7,0,0">
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <TextBlock Text="时长" FontSize="10" Foreground="#91A3B5"/>
+          <TextBlock x:Name="Elapsed" Grid.Column="1" Text="—" FontSize="11"/>
+        </Grid>
+        <TextBlock x:Name="ThreadLabel" FontSize="9" Foreground="#91A3B5" Margin="0,11,0,0"
+                   TextTrimming="CharacterEllipsis"/>
+        <TextBlock x:Name="DataNote" FontSize="9" Foreground="#D6BC8B" Margin="0,5,0,0"
+                   TextWrapping="Wrap" Text="请求快照 · 逐 token 计数暂无数据"/>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</Window>
