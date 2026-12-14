@@ -2,7 +2,24 @@
 
 用独立的 Windows 悬浮气泡查看 Codex 任务的 token 用量和任务平均速率。
 
-**项目阶段：本地可运行原型，尚不是可安装的 Codex 原生插件。**
+**版本 0.3.0：Codex 技能插件＋Windows 原生悬浮气泡。** 插件已通过本机 Codex CLI 的市场注册、安装及原生窗口诊断。
+
+## 安装为 Codex 插件
+
+需要 Windows、Node.js 22 或更新版本及支持插件命令的 Codex 客户端。当前已在 Codex CLI 0.177.4 验证。
+
+~~~powershell
+codex plugin marketplace add https://github.com/Axxxz-h/codex-token-meter.git --ref main
+codex plugin add codex-token-meter@codex-token-meter-marketplace
+~~~
+
+安装后重新打开或重载 Codex 会话，在插件选择器里选择 **Token Meter 气泡**，发送“显示当前任务的 token 悬浮气泡”。插件会为当前会话打开独立 Windows 原生窗口。
+
+本地源码或发布包也能安装：将第一条命令的 GitHub 地址替换为项目的绝对目录，再执行第二条命令。发布 ZIP 需要先解压；插件市场目录位于项目的 .agents/plugins/marketplace.json。
+
+这是由技能入口启动的 Codex 插件，不会向 Codex 主程序注入界面，也不会在安装完成后自动常驻。首次启动会用系统自带编译器生成气泡程序；若插件缓存只读，可能需要允许写入该插件的 dist 目录。
+
+发布包仍需要 Node.js；包含预编译的 Windows 气泡程序，并不是不依赖 Node.js 的独立安装程序。
 
 ## 立即试用
 
@@ -67,7 +84,7 @@ npm.cmd run check
 
 1. 目标电脑的多屏缩放、拖动和原生窗口视觉效果。
 2. 后续是否有可靠的逐 token 连续数据源。
-3. 将启动入口打包为可安装 Codex 插件的方式。
+3. 不同 Codex 桌面版本的插件选择器与权限体验。
 
 已有观察：当前开发环境的 Codex CLI 提供 app-server 协议工具，当前聊天也提供打开 Codex 内部面板的能力。这两点尚不能证明可分发插件能接入桌面任务或扩展原生状态栏。
 
@@ -86,7 +103,17 @@ npm.cmd run check
 - [x] 实现原型、测试统计口径并验证真实日志。
 - [x] 验证原生窗口构建、数据渲染和配套服务退出。
 - [ ] 在目标桌面实测气泡的拖动与视觉效果。
-- [ ] 完成插件打包及安装说明。
+- [x] 完成插件入口、市场清单及安装说明。
+- [x] 在独立配置目录验证 Codex 插件安装，避免修改用户配置。
+- [ ] GitHub 发布与远程安装验证（取决于发布账户登录）。
+
+## 发布与校验
+
+执行 npm.cmd run package 会在 release 目录生成 Windows 插件 ZIP、SHA-256 校验文件和包内容清单。运行时文件及本机会话不会进入发布包。
+
+仓库提供 Windows 自动化测试和标签发布工作流。推送 v0.3.0 标签后，GitHub Actions 会重新执行测试、构建 ZIP 并创建带下载附件的 GitHub Release。
+
+详细限制与数据处理见 [PRIVACY.md](PRIVACY.md)，版本说明见 [发布说明](docs/releases/v0.3.0.md)。
 
 ## 项目范围
 

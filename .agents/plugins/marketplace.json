@@ -1,0 +1,11 @@
+{
+  "name": "codex-token-meter-marketplace",
+  "interface": { "displayName": "Codex Token Meter" },
+  "plugins": [
+    {
+      "name": "codex-token-meter",
+      "source": { "source": "local", "path": "./" },
+      "category": "开发工具"
+    }
+  ]
+}

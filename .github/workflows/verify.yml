@@ -1,0 +1,19 @@
+name: Verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm.cmd test
+      - run: npm.cmd run check
+      - run: npm.cmd run package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: codex-token-meter-windows-plugin
+          path: release/*
