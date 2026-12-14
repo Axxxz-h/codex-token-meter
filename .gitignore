@@ -1,0 +1,16 @@
+node_modules/
+dist/
+coverage/
+.cache/
+work/
+.codex/
+.env
+.env.*
+!.env.example
+*.log
+*.jsonl
+*.token
+*.pem
+*.key
+Thumbs.db
+.DS_Store
