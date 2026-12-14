@@ -1,0 +1,67 @@
+const byId = id => document.getElementById(id);
+const numbers = new Intl.NumberFormat('zh-CN');
+const rate = value => Number.isFinite(value)
+  ? new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 }).format(value) : '—';
+const statuses = {
+  waiting: '等待任务', running: '运行中', completed: '已完成',
+  cancelled: '已取消', failed: '任务失败',
+};
+const token = new URLSearchParams(location.search).get('token');
+const connection = byId('connection');
+function show(snapshot) {
+  const hasUsage = snapshot.hasUsage;
+  byId('status').textContent = statuses[snapshot.status] || '等待任务';
+  byId('status').dataset.state = snapshot.status;
+  byId('total-rate').textContent = rate(snapshot.averageTotalTokensPerSecond);
+  byId('output-average').textContent = rate(snapshot.averageOutputTokensPerSecond);
+  byId('live-rate').textContent = snapshot.outputRateAvailable
+    ? rate(snapshot.outputTokensPerSecond) + ' tokens/s' : '暂无实时计数';
+  byId('input-count').textContent = hasUsage ? numbers.format(snapshot.inputTokens) : '—';
+  byId('output-count').textContent = hasUsage ? numbers.format(snapshot.outputTokens) : '—';
+  byId('cache-count').textContent = hasUsage ? numbers.format(snapshot.cachedInputTokens) : '—';
+  const seconds = Math.max(0, Math.floor(snapshot.elapsedSeconds));
+  byId('elapsed').textContent = snapshot.taskId
+    ? Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') : '—';
+  byId('thread').textContent = snapshot.threadId || '等待会话元数据';
+  byId('task').textContent = snapshot.taskId || '—';
+  byId('last-update').textContent = snapshot.lastUpdatedAt === null ? '尚未收到用量'
+    : new Date(snapshot.lastUpdatedAt).toLocaleTimeString('zh-CN', { hour12: false });
+  byId('source-file').textContent = snapshot.source.file || '等待会话文件';
+  byId('source-note').textContent = snapshot.source.note;
+  byId('reasoning-note').textContent = snapshot.reasoningIncluded === true
+    ? '输出计数包含推理 token；缓存输入已包含在输入中，不会重复相加。'
+    : snapshot.reasoningIncluded === false
+      ? '数据源注明输出不含推理 token；缓存输入不会重复相加。'
+      : '数据源尚未确认推理 token 的统计范围。';
+  const freshness = byId('freshness');
+  freshness.textContent = snapshot.stale ? '等待新快照'
+    : snapshot.hasUsage ? '真实用量快照' : '等待用量';
+  freshness.dataset.stale = String(snapshot.stale);
+  const warnings = [];
+  if (snapshot.partial) warnings.push('计数曾重置或历史不完整；当前只显示可核实的用量。');
+  if (snapshot.source.skippedLines) warnings.push('有记录未能解析，用量可能不完整。');
+  if (snapshot.source.selection === 'latest') {
+    warnings.push('启动时选择了最新会话，已固定跟踪。请核对会话标识；不会自动切到其他聊天。');
+  }
+  if (['missing', 'error'].includes(snapshot.source.status)) warnings.push(snapshot.source.note);
+  byId('warning').hidden = warnings.length === 0;
+  byId('warning').textContent = warnings.join(' ');
+  connection.textContent = snapshot.source.status === 'watching'
+    ? '已连接本机服务 · 正在读取所选会话' : snapshot.source.note;
+  connection.dataset.connected = String(snapshot.source.status === 'watching');
+}
+if (!token) {
+  connection.textContent = '请使用启动终端打印的完整面板链接，链接末尾需包含本地访问参数。';
+} else {
+  const stream = new EventSource('/events?token=' + encodeURIComponent(token));
+  stream.addEventListener('snapshot', event => {
+    try { show(JSON.parse(event.data)); }
+    catch { connection.textContent = '收到无法识别的数据，请检查服务版本。'; }
+  });
+  stream.onerror = () => {
+    connection.textContent = '本机服务连接中断，正在重连；当前数值是最后收到的快照。';
+    connection.dataset.connected = 'false';
+    byId('freshness').textContent = '连接已断开';
+    byId('freshness').dataset.stale = 'true';
+  };
+}

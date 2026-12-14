@@ -4,6 +4,7 @@ coverage/
 .cache/
 work/
 .codex/
+.superpowers/
 .env
 .env.*
 !.env.example

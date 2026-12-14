@@ -1,0 +1,21 @@
+:root{font-family:Inter,"Segoe UI","Microsoft YaHei",sans-serif;color:#e8edf5;background:#0b0f16;font-synthesis:none;line-height:1.5}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 5% 0%,#12312c44,transparent 48%),#0b0f16;min-height:100vh}
+.dashboard{max-width:1020px;margin:auto;padding:36px 36px 24px}.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:55px}
+.brand{display:flex;align-items:center;gap:12px;font-size:12px;font-weight:750;letter-spacing:2px}.mark{display:grid;place-items:center;width:31px;height:31px;background:#a9f4cf;color:#13372c;border-radius:8px;font-size:24px}
+.local-badge,.tag,.freshness,.status{border:1px solid #29333f;border-radius:30px;padding:5px 10px;font-size:11px;white-space:nowrap}.local-badge{color:#9cabbc}
+.heading{display:flex;justify-content:space-between;align-items:center;gap:15px}.eyebrow{font-size:10px;letter-spacing:1.8px;color:#8f9daf;margin:0 0 9px}h1{font-size:32px;letter-spacing:-1px;margin:0;font-weight:600}
+.status{color:#9eacbc;background:#121a24}.status[data-state=running]{color:#b2f5cf;border-color:#3f705b;background:#15392b55}.status[data-state=failed]{color:#ffb5a9}
+.connection{min-height:20px;font-size:12px;color:#98a8ba;margin:15px 0 28px}.connection[data-connected=true]{color:#a6bcb1}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:16px}.metric-card{padding:23px 25px 20px;border:1px solid #28313c;border-radius:15px;background:#111822}
+.metric-card.primary{background:linear-gradient(135deg,#162d26,#12211e);border-color:#375a4b}.card-top{display:flex;justify-content:space-between;align-items:center;gap:8px}h2{font-size:13px;font-weight:500;margin:0;color:#bbc5d3}
+.tag{font-size:10px;padding:3px 8px;color:#9aa9bc;border-color:#344252}.primary .tag{border-color:#426451;color:#b9d3c5}
+.value-row{display:flex;align-items:baseline;gap:10px;margin:16px 0 8px}.value-row strong{font-size:52px;letter-spacing:-2px;font-weight:550;line-height:1.15;font-variant-numeric:tabular-nums}.value-row>span{font-size:11px;color:#8e9dad}.primary .value-row strong{color:#b1f6cf}
+.metric-card p{font-size:11px;color:#8b9aaa;margin:0}.stream-note{display:flex;gap:12px;padding:20px 3px 23px;align-items:flex-start}.stream-note strong{font-size:11px;font-weight:500;color:#bdc7d5}
+.stream-note p{font-size:11px;color:#77899f;margin:4px 0 0;line-height:1.8}.pulse{width:6px;height:6px;background:#7e91a6;border-radius:50%;margin-top:6px;flex:none}
+.counts{display:grid;grid-template-columns:repeat(4,1fr);padding:22px 0;border-top:1px solid #232d39;border-bottom:1px solid #232d39;gap:18px}.counts>div{display:flex;flex-direction:column;gap:9px}.counts>div>span{font-size:9px;color:#7d8ea2;letter-spacing:1px}.counts strong{font-size:23px;font-weight:500;font-variant-numeric:tabular-nums}
+.details{margin-top:27px;padding:21px 23px;background:#101620;border:1px solid #222d3a;border-radius:12px}.details-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}.freshness{padding:3px 8px;font-size:10px;color:#92bba5;border-color:#2c4539}
+.freshness[data-stale=true]{color:#dfbd88;border-color:#695b40}dl{margin:0;display:grid;gap:12px}dl>div{display:grid;grid-template-columns:78px 1fr;gap:12px;font-size:11px}dt{color:#6f829a}dd{color:#a9b8cb;margin:0;overflow-wrap:anywhere;font-family:"Cascadia Code",Consolas,monospace}
+.source-note{font-size:10px;color:#6f8299;margin:17px 0 0;line-height:1.8}.source-note+.source-note{margin-top:4px}.warning{font-size:11px;color:#e3bd86;border-top:1px solid #3b3328;margin:16px 0 0;padding-top:13px;line-height:1.8}
+footer{display:flex;justify-content:space-between;gap:15px;font-size:10px;color:#52647c;margin-top:28px}.version{margin-left:8px;color:#61758b}
+@media(min-width:1500px){.dashboard{padding-top:60px}}@media(max-width:640px){.dashboard{padding:25px 20px}.topbar{margin-bottom:36px}h1{font-size:25px}.metrics{grid-template-columns:1fr}.metric-card{padding:21px}.value-row strong{font-size:48px}.counts{grid-template-columns:1fr 1fr;row-gap:22px}.details{padding:19px 16px}footer{flex-wrap:wrap}.local-badge{font-size:10px}}
+@media(prefers-reduced-motion:no-preference){.status[data-state=running]{animation:breathe 2.8s ease-in-out infinite}@keyframes breathe{50%{border-color:#71b18c}}}

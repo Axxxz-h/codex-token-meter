@@ -1,0 +1,13 @@
+{
+  "name": "codex-token-meter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local Codex task token throughput dashboard",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/cli.mjs",
+    "test": "node --test test/*.test.mjs",
+    "check": "node --check src/cli.mjs && node --check src/server.mjs && node --check public/app.js"
+  }
+}
