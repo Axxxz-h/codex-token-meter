@@ -6,10 +6,10 @@
         FontFamily="Microsoft YaHei UI" Foreground="{DynamicResource TextPrimary}"
         UseLayoutRounding="True" SnapsToDevicePixels="True">
   <Window.Resources>
-    <SolidColorBrush x:Key="TextPrimary" Color="#F4F8FF"/>
-    <SolidColorBrush x:Key="TextSecondary" Color="#CDDBE9"/>
-    <SolidColorBrush x:Key="Accent" Color="#B3F7E9"/>
-    <SolidColorBrush x:Key="Divider" Color="#32E0F3FF"/>
+    <SolidColorBrush x:Key="TextPrimary" Color="#181818"/>
+    <SolidColorBrush x:Key="TextSecondary" Color="#333333"/>
+    <SolidColorBrush x:Key="Accent" Color="#181818"/>
+    <SolidColorBrush x:Key="Divider" Color="#25202020"/>
     <Style TargetType="TextBlock">
       <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
     </Style>
@@ -17,68 +17,82 @@
   <Border x:Name="Shell" Margin="12" CornerRadius="34" BorderThickness="1">
     <Border.Background>
       <LinearGradientBrush StartPoint="0,0" EndPoint="0.75,1">
-        <GradientStop Color="#A5364C60" Offset="0"/>
-        <GradientStop Color="#A6142638" Offset="0.48"/>
-        <GradientStop Color="#9C15383E" Offset="1"/>
+        <GradientStop Color="#28FFFFFF" Offset="0"/>
+        <GradientStop Color="#0CFFFFFF" Offset="0.48"/>
+        <GradientStop Color="#16FFFFFF" Offset="1"/>
       </LinearGradientBrush>
     </Border.Background>
     <Border.BorderBrush>
       <LinearGradientBrush StartPoint="0,0" EndPoint="0.9,1">
-        <GradientStop Color="#EAFBFFFF" Offset="0"/>
-        <GradientStop Color="#68DBF8FF" Offset="0.24"/>
-        <GradientStop Color="#24C8E8FF" Offset="0.50"/>
-        <GradientStop Color="#6CEBCAFF" Offset="0.77"/>
-        <GradientStop Color="#99B7FFF1" Offset="1"/>
+        <GradientStop Color="#F4FFFFFF" Offset="0"/>
+        <GradientStop Color="#70FFFFFF" Offset="0.24"/>
+        <GradientStop Color="#18FFFFFF" Offset="0.50"/>
+        <GradientStop Color="#38FFFFFF" Offset="0.77"/>
+        <GradientStop Color="#B8FFFFFF" Offset="1"/>
       </LinearGradientBrush>
     </Border.BorderBrush>
     <Border.Effect>
-      <DropShadowEffect Color="#081522" BlurRadius="20" ShadowDepth="5" Opacity="0.38"/>
+      <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="4" Opacity="0.22"/>
     </Border.Effect>
     <Grid>
+      <!-- Keep the rim clear; a neutral layer behind the small type preserves contrast.
+           No theme tint or desktop capture is used to create the material. -->
+      <Border x:Name="ReadabilityLayer" Margin="4" CornerRadius="29" IsHitTestVisible="False">
+        <Border.Effect>
+          <BlurEffect Radius="3" RenderingBias="Quality"/>
+        </Border.Effect>
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#A3FFFFFF" Offset="0"/>
+            <GradientStop Color="#98FFFFFF" Offset="0.48"/>
+            <GradientStop Color="#A0FFFFFF" Offset="1"/>
+          </LinearGradientBrush>
+        </Border.Background>
+      </Border>
       <Border x:Name="SheenLayer" CornerRadius="33" IsHitTestVisible="False">
         <Border.Background>
           <LinearGradientBrush StartPoint="0,0" EndPoint="0.15,1">
-            <GradientStop Color="#46FFFFFF" Offset="0"/>
-            <GradientStop Color="#09FFFFFF" Offset="0.50"/>
+            <GradientStop Color="#2AFFFFFF" Offset="0"/>
+            <GradientStop Color="#04FFFFFF" Offset="0.50"/>
             <GradientStop Color="#00FFFFFF" Offset="0.54"/>
-            <GradientStop Color="#20B6FFF0" Offset="1"/>
+            <GradientStop Color="#10FFFFFF" Offset="1"/>
           </LinearGradientBrush>
         </Border.Background>
       </Border>
       <Border x:Name="BloomLayer" Margin="1" CornerRadius="32" IsHitTestVisible="False">
         <Border.Background>
           <RadialGradientBrush Center="0.92,1.15" GradientOrigin="0.92,1.15" RadiusX="0.85" RadiusY="0.9">
-            <GradientStop Color="#385BE9CF" Offset="0"/>
-            <GradientStop Color="#0068BFEF" Offset="1"/>
+            <GradientStop Color="#18FFFFFF" Offset="0"/>
+            <GradientStop Color="#00FFFFFF" Offset="1"/>
           </RadialGradientBrush>
         </Border.Background>
       </Border>
       <Border x:Name="ChromaticEdge" Margin="0.55,0,0,0" CornerRadius="33" BorderThickness="1"
-              Opacity="0.72" IsHitTestVisible="False">
+              Opacity="0.38" IsHitTestVisible="False">
         <Border.BorderBrush>
           <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#8A78F4FF" Offset="0"/>
-            <GradientStop Color="#68DBA4FF" Offset="0.24"/>
-            <GradientStop Color="#12C8E8FF" Offset="0.50"/>
-            <GradientStop Color="#6CEBCAFF" Offset="0.77"/>
-            <GradientStop Color="#997BFFF1" Offset="1"/>
+            <GradientStop Color="#7AC5F7FF" Offset="0"/>
+            <GradientStop Color="#30E4DAFF" Offset="0.24"/>
+            <GradientStop Color="#00FFFFFF" Offset="0.50"/>
+            <GradientStop Color="#46EEE4FF" Offset="0.77"/>
+            <GradientStop Color="#70D5FFFA" Offset="1"/>
           </LinearGradientBrush>
         </Border.BorderBrush>
       </Border>
       <Border x:Name="CyanFringe" Margin="-0.45,0.35,0,0" CornerRadius="33" BorderThickness="0.8"
-              Opacity="0.42" IsHitTestVisible="False">
+              Opacity="0.22" IsHitTestVisible="False">
         <Border.BorderBrush>
           <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#806BFFFF" Offset="0"/>
+            <GradientStop Color="#80C7F8FF" Offset="0"/>
             <GradientStop Color="#009AFFFF" Offset="0.28"/>
             <GradientStop Color="#00FFFFFF" Offset="0.58"/>
             <GradientStop Color="#00FFFFFF" Offset="0.72"/>
-            <GradientStop Color="#705CFFFF" Offset="1"/>
+            <GradientStop Color="#70CEFFFF" Offset="1"/>
           </LinearGradientBrush>
         </Border.BorderBrush>
       </Border>
       <Border x:Name="VioletFringe" Margin="0.25,-0.35,0,0" CornerRadius="33" BorderThickness="0.8"
-              Opacity="0.36" IsHitTestVisible="False">
+              Opacity="0.18" IsHitTestVisible="False">
         <Border.BorderBrush>
           <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
             <GradientStop Color="#00FFFFFF" Offset="0"/>
@@ -102,7 +116,7 @@
           <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
             <GradientStop Color="#09FFFFFF" Offset="0"/>
             <GradientStop Color="#00FFFFFF" Offset="0.6"/>
-            <GradientStop Color="#3298DDD9" Offset="1"/>
+            <GradientStop Color="#38FFFFFF" Offset="1"/>
           </LinearGradientBrush>
         </Border.BorderBrush>
       </Border>

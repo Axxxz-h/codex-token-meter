@@ -3,19 +3,19 @@
     "codex_token_meter_autostart": {
       "command": "node",
       "args": [
-        "mcp/autostart.mjs"
+        "-e",
+        "const p=require('node:path'),o=require('node:os'),u=require('node:url');import(u.pathToFileURL(p.join(process.env.CODEX_HOME||p.join(o.homedir(),'.codex'),'plugins','cache','codex-token-meter-marketplace','codex-token-meter','0.6.0','mcp','autostart.mjs')).href).catch(e=>{console.error(e.message);process.exitCode=1})"
       ],
-      "cwd": "${PLUGIN_ROOT}",
       "env_vars": [
         "CODEX_THREAD_ID",
         "CODEX_HOME",
         "PATH",
         "USERPROFILE",
-        "SystemRoot"
+        "SystemRoot",
+        "CODEX_TOKEN_METER_TEST_MODE"
       ],
       "enabled": true,
-      "startup_timeout_sec": 120,
-      "tools": {}
+      "startup_timeout_sec": 120
     }
   }
 }

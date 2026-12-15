@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { readFile, mkdir, copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
@@ -12,14 +12,25 @@ test('plugin enables the MCP startup entry by default', async () => {
   const config = JSON.parse(await readFile(join(root, '.mcp.json'), 'utf8'));
   const startup = config.mcpServers.codex_token_meter_autostart;
   assert.equal(startup.enabled, true);
-  assert.deepEqual(startup.args, ['mcp/autostart.mjs']);
-  assert.equal(startup.cwd, '${PLUGIN_ROOT}');
+  assert.equal(startup.args[0], '-e');
+  assert.equal(JSON.stringify(startup).includes('${PLUGIN_ROOT}'), false);
+  assert.equal(startup.cwd, undefined);
 });
 
 test('Codex startup MCP server stays silent and answers its protocol', async t => {
-  const child = spawn(process.execPath, [server], {
-    cwd: root,
-    env: { ...process.env, CODEX_TOKEN_METER_TEST_MODE: '1' },
+  await mkdir(join(root, 'work'), { recursive: true });
+  const home = await mkdtemp(join(root, 'work', 'startup-home-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const version = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).version;
+  const cached = join(home, 'plugins/cache/codex-token-meter-marketplace/codex-token-meter', version);
+  await mkdir(join(cached, 'mcp'), { recursive: true });
+  await copyFile(server, join(cached, 'mcp/autostart.mjs'));
+  await copyFile(join(root, 'mcp/shared-bubble.mjs'), join(cached, 'mcp/shared-bubble.mjs'));
+  await copyFile(join(root, 'package.json'), join(cached, 'package.json'));
+  const config = JSON.parse(await readFile(join(root, '.mcp.json'), 'utf8'));
+  const child = spawn(process.execPath, config.mcpServers.codex_token_meter_autostart.args, {
+    cwd: home,
+    env: { ...process.env, CODEX_HOME: home, CODEX_TOKEN_METER_TEST_MODE: '1' },
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
   });
@@ -27,6 +38,8 @@ test('Codex startup MCP server stays silent and answers its protocol', async t =
   const pending = new Map();
   let buffer = '';
   let nextId = 0;
+  let errors = '';
+  child.stderr.on('data', chunk => { errors += chunk; });
   child.stdout.setEncoding('utf8');
   child.stdout.on('data', chunk => {
     buffer += chunk;
@@ -43,7 +56,7 @@ test('Codex startup MCP server stays silent and answers its protocol', async t =
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         pending.delete(id);
-        reject(new Error('MCP request timed out: ' + method));
+        reject(new Error('MCP request timed out: ' + method + ' ' + errors));
       }, 2000);
       pending.set(id, message => { clearTimeout(timeout); resolve(message); });
       child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');

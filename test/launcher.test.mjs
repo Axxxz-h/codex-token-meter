@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { spawnSync } from 'node:child_process';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import readline from 'node:readline';
+import { setTimeout as delay } from 'node:timers/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { THREAD, lines, event, sessionRecords, temporaryDirectory } from './fixtures.mjs';
@@ -49,4 +52,81 @@ test('native launcher rejects conflicting session tracking modes', {
   ], { cwd: root, encoding: 'utf8', timeout: 25000, windowsHide: true });
   assert.equal(result.status, 1);
   assert.ok(result.stderr.trim(), 'Invalid session selection must explain the error');
+});
+
+test('native bubble closes normally when its shared host closes stdin', {
+  skip: process.platform !== 'win32', timeout: 30000,
+}, async t => {
+  const dir = await temporaryDirectory(t);
+  const file = join(dir, 'rollout.jsonl');
+  await writeFile(file, lines(sessionRecords()));
+  const result = spawnSync(process.execPath, [
+    join(root, 'scripts/launch-bubble.mjs'), '--check', '--host-stdin', '--singleton', file,
+    '--session-file', file,
+  ], { cwd: root, encoding: 'utf8', timeout: 25000, windowsHide: true });
+  assert.equal(result.status, 0, result.stderr || result.stdout || String(result.error));
+  const data = JSON.parse(result.stdout.trim());
+  await assert.rejects(fetch('http://127.0.0.1:' + data.BackendPort + '/api/state', {
+    signal: AbortSignal.timeout(2000),
+  }));
+  const version = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).version;
+  const child = spawn(join(root, 'dist', 'CodexTokenMeter-' + version + '.exe'), [
+    '--host-stdin', '--session-file', file,
+  ], {
+    cwd: root, env: { ...process.env, CODEX_TOKEN_METER_NODE: process.execPath },
+    windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  t.after(() => { if (child.exitCode === null) child.kill(); });
+  let errors = '';
+  child.stderr.on('data', chunk => { errors += chunk; });
+  const exited = once(child, 'exit', { signal: AbortSignal.timeout(15000) });
+  const output = readline.createInterface({ input: child.stdout });
+  const [ready] = await once(output, 'line', { signal: AbortSignal.timeout(10000) });
+  assert.equal(JSON.parse(ready).type, 'ready', errors);
+  assert.equal(child.exitCode, null, 'Shared bubble must stay alive while its host pipe is open');
+  child.stdin.end();
+  const [code] = await exited;
+  assert.equal(code, 0, 'EOF must close through the normal window cleanup path: ' + errors);
+});
+
+test('native singleton waits for the old window to finish before showing a replacement', {
+  skip: process.platform !== 'win32', timeout: 30000,
+}, async t => {
+  const dir = await temporaryDirectory(t);
+  const file = join(dir, 'rollout.jsonl');
+  await writeFile(file, lines(sessionRecords()));
+  const build = spawnSync(process.execPath, [join(root, 'scripts/launch-bubble.mjs'), '--build'], {
+    cwd: root, encoding: 'utf8', timeout: 15000, windowsHide: true,
+  });
+  assert.equal(build.status, 0, build.stderr);
+  const start = () => {
+    const child = spawn(build.stdout.trim(), [
+      '--host-stdin', '--singleton', dir, '--session-file', file,
+    ], {
+      cwd: root, env: { ...process.env, CODEX_TOKEN_METER_NODE: process.execPath },
+      stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
+    });
+    t.after(() => { if (child.exitCode === null) child.kill(); });
+    let errors = '';
+    child.stderr.on('data', chunk => { errors += chunk; });
+    const output = readline.createInterface({ input: child.stdout });
+    const ready = once(output, 'line', { signal: AbortSignal.timeout(15000) });
+    const exited = once(child, 'exit', { signal: AbortSignal.timeout(20000) });
+    void ready.catch(() => {});
+    void exited.catch(() => {});
+    return { child, ready, exited, errors: () => errors };
+  };
+  const first = start();
+  assert.equal(JSON.parse((await first.ready)[0]).type, 'ready', first.errors());
+  const next = start();
+  let nextReady = false;
+  void next.ready.then(() => { nextReady = true; }, () => {});
+  await delay(2000);
+  assert.equal(nextReady, false, 'Two native windows with the same scope must never both be ready');
+  assert.equal(next.child.exitCode, null, next.errors());
+  first.child.stdin.end();
+  assert.equal((await first.exited)[0], 0, first.errors());
+  assert.equal(JSON.parse((await next.ready)[0]).type, 'ready', next.errors());
+  next.child.stdin.end();
+  assert.equal((await next.exited)[0], 0, next.errors());
 });

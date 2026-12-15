@@ -1,16 +1,16 @@
 {
   "name": "codex-token-meter",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Show Codex task token throughput in a draggable native Windows bubble.",
   "repository": "https://github.com/Axxxz-h/codex-token-meter",
   "homepage": "https://github.com/Axxxz-h/codex-token-meter",
   "skills": "./skills/",
   "interface": {
     "displayName": "Token Meter 气泡",
-    "shortDescription": "随 Codex 自动启动的 Liquid Glass Token Meter 气泡",
-    "longDescription": "随 Codex 插件宿主启动的 Liquid Glass Windows 悬浮气泡，显示当前本地会话的输出均速和总均速。只读请求阶段的本地用量快照，不提供逐 token 即时速率。",
+    "shortDescription": "随 Codex 启动、跨会话复用的无色玻璃 Token Meter 气泡",
+    "longDescription": "自动复用一个无色 Liquid Glass Windows 悬浮气泡，跟随最近活动的本机会话，显示输出均速和总均速。只读请求阶段的本地用量快照，不提供逐 token 即时速率。",
     "category": "开发工具",
-    "brandColor": "#B3F7E9",
+    "brandColor": "#D9D9D9",
     "developerName": "Axxxz-h",
     "websiteURL": "https://github.com/Axxxz-h/codex-token-meter",
     "defaultPrompt": [

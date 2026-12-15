@@ -2,7 +2,7 @@
 
 用独立的 Windows 悬浮气泡查看 Codex 任务的 token 用量和任务平均速率。
 
-**版本 0.5.0：Liquid Glass 风格的 Windows 原生悬浮气泡。** 保留 Codex 技能插件入口和本地任务统计。
+**版本 0.6.0：跨会话共用一个无色 Liquid Glass 原生气泡。** 修复切换会话后旧气泡保留、重复叠加的问题。
 
 ![Liquid Glass 原生气泡在明暗示例背景上的收起与展开效果](docs/assets/liquid-glass-preview.png)
 
@@ -17,11 +17,11 @@ codex plugin marketplace add https://github.com/Axxxz-h/codex-token-meter.git --
 codex plugin add codex-token-meter@codex-token-meter-marketplace
 ~~~
 
-安装后重新打开或重载 Codex 会话，插件内置的本地 MCP 启动器会在 Codex 加载插件时自动显示独立原生气泡；无需每次再发启动提示。启用或升级插件后重新加载 Codex，使 MCP 启动器开始运行。若 Codex 提供当前会话标识，气泡会跟踪该会话；否则自动跟随最近更新的本机会话，并在新会话开始活动后切换。
+安装后完全退出并重新打开 Codex，插件内置的本地 MCP 启动器会在 Codex 加载插件时自动显示独立原生气泡；无需每次再发启动提示。同一个 CODEX_HOME 下的多个会话和插件宿主共用这个气泡，数据跟随最近更新的本机会话日志。它没有读取前台标签页标识：单纯点击一个没有新日志的会话不会立即改变数据源。
 
 本地源码或发布包也能安装：将第一条命令的 GitHub 地址替换为项目的绝对目录，再执行第二条命令。发布 ZIP 需要先解压；插件市场目录位于项目的 .agents/plugins/marketplace.json。
 
-这是由插件内 MCP 生命周期入口启动的 Codex 插件，不会向 Codex 主程序注入界面。气泡随承载它的 Codex 插件宿主结束而退出。首次启动会用系统自带编译器生成气泡程序；若插件缓存只读，可能需要允许写入该插件的 dist 目录。
+这是由插件内 MCP 生命周期入口启动的 Codex 插件，不会向 Codex 主程序注入界面。最后一个使用它的插件宿主退出后，气泡经过短暂交接宽限再关闭。首次启动会用系统自带编译器生成气泡程序；若插件缓存只读，可能需要允许写入该插件的 dist 目录。
 
 发布包仍需要 Node.js；包含预编译的 Windows 气泡程序，并不是不依赖 Node.js 的独立安装程序。
 
@@ -61,7 +61,7 @@ node src/cli.mjs --latest
 ## 气泡操作
 
 - 默认仅显示状态点、输出任务均速和输入＋输出任务均速。
-- 高透光冷色玻璃、青紫色边缘色散、柔和阴影及随鼠标移动的表面高光。
+- 无色中性玻璃、局部阅读保护层、极淡边缘色散、柔和阴影及随鼠标移动的表面高光。
 - 展开约 260 毫秒、收起约 200 毫秒；支持连续切换，空格或回车展开/收起，Escape 收起。
 - 启动时遵循 Windows 减少动画和高对比度设置。
 - 拖动气泡可移动；点击展开累计计数、会话和数据说明。
@@ -70,13 +70,38 @@ node src/cli.mjs --latest
 
 ## 自动启动
 
-v0.5.0 将本机 MCP 启动器随插件启用。Codex 加载插件后会显示一个跟踪当前会话（或最近活动本机会话）的气泡；关闭 Codex 插件宿主时会自动退出。若你的 Codex 版本未自动启用插件 MCP 服务，可在插件设置中启用它并重载 Codex。当前插件生命周期按 Codex 宿主启动，因此不会为同一个宿主里的每个对话窗口分别创建独立气泡。
+v0.6.0 使用一个共享启动器协调同一 CODEX_HOME 下的所有自动启动宿主。连接代表使用权，切换会话不再反复创建窗口；关闭单个宿主也不会关掉其它会话正在使用的气泡。最后一个连接离开后等待约两秒，气泡正常关闭并清理数据服务。正常交接期间的新宿主会复用窗口；关闭已经开始时会等旧窗口退出后再开新窗口。原生单实例锁还会阻止异常重启时的新旧窗口重叠。
+
+本地源码更新后，先将市场指向这个项目目录，再重新安装插件。将下方路径替换为你的源码或已解压发布包的目录：
+
+~~~powershell
+codex plugin remove codex-token-meter@codex-token-meter-marketplace
+codex plugin marketplace remove codex-token-meter-marketplace
+codex plugin marketplace add "C:\path\to\codex-token-meter"
+codex plugin add codex-token-meter@codex-token-meter-marketplace
+~~~
+
+随后完全退出并重新打开 Codex。已经运行的 0.5.x 气泡请先右键退出；旧进程没有新版本的单实例协调能力，安装更新不会改写旧进程。
+
+v0.5.1 修复 Windows 上插件启动目录无效的问题。旧格式插件不会替换启动参数中的路径占位符，因此启动入口直接根据 CODEX_HOME（默认 ~/.codex）定位已安装缓存。已用 Codex 0.178.0-alpha.5 隔离安装并确认 MCP 握手成功。
+
+从本地市场更新旧版后，需要先移除再安装插件，最后完全退出并重新打开 Codex：
+
+~~~powershell
+codex plugin remove codex-token-meter@codex-token-meter-marketplace
+codex plugin add codex-token-meter@codex-token-meter-marketplace
+~~~
+
+
+自动启动依赖 Codex 加载插件 MCP；应用刚打开、尚未加载插件时不能保证出现。若你的 Codex 版本未自动启用插件 MCP 服务，可在插件设置中启用它并重载 Codex。
 
 ## Liquid Glass 视觉实现
 
 参考 [原帖](https://x.com/Lovislexus/status/2131295853247881457) 所链接的 [GlassCard](https://liquidglass.onemorethink.dev/docs/card) 与 [GlassPopover](https://liquidglass.onemorethink.dev/docs/popover)，将玻璃边缘、透光层次和展开动效应用到 WPF 原生窗口。
 
 此处是原生视觉适配：使用透明混合、渐变和阴影，没有引入 React/WebGL 工具包，也没有采集屏幕。边缘色散由分层渐变模拟。WPF 透明窗口没有桌面背景的真实模糊或像素折射，背景轮廓仍清晰可见。高光仅响应鼠标移动，静止时不持续绘制动画。网页调试面板保留原有样式。
+
+0.6.0 去掉蓝绿底色，主体改成低透明度的无色外壳，文字区域保留中性白色阅读底层，让深灰数字在明暗背景都清晰。色散集中在细窄边缘，避免整片玻璃染色。该阅读层是透明度和小字号可读性之间的取舍。
 
 ## 统计口径
 
@@ -128,9 +153,9 @@ npm.cmd run check
 
 执行 npm.cmd run package 会在 release 目录生成 Windows 插件 ZIP、SHA-256 校验文件和包内容清单。运行时文件及本机会话不会进入发布包。
 
-仓库提供 Windows 自动化测试和标签发布工作流。推送 v0.5.0 标签后，GitHub Actions 会重新执行测试、构建 ZIP 并创建带下载附件的 GitHub Release。
+仓库提供 Windows 自动化测试和标签发布工作流。推送 v0.6.0 标签后，GitHub Actions 会重新执行测试、构建 ZIP 并创建带下载附件的 GitHub Release。
 
-详细限制与数据处理见 [PRIVACY.md](PRIVACY.md)，版本说明见 [发布说明](docs/releases/v0.5.0.md)。
+详细限制与数据处理见 [PRIVACY.md](PRIVACY.md)，版本说明见 [发布说明](docs/releases/v0.6.0.md)。
 
 ## 项目范围
 

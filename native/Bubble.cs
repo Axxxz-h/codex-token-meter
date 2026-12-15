@@ -5,7 +5,10 @@ using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows;
@@ -27,6 +30,8 @@ namespace CodexTokenMeter
         public bool Latest;
         public bool FollowLatest;
         public bool Check;
+        public bool HostStdin;
+        public string SingletonKey;
         public int ParentProcessId;
 
         public static Options Parse(string[] args)
@@ -36,6 +41,13 @@ namespace CodexTokenMeter
             {
                 string value = args[index];
                 if (value == "--check") result.Check = true;
+                else if (value == "--host-stdin") result.HostStdin = true;
+                else if (value == "--singleton")
+                {
+                    if (++index >= args.Length || String.IsNullOrWhiteSpace(args[index]))
+                        throw new ArgumentException("缺少自动气泡单实例标识。");
+                    result.SingletonKey = args[index];
+                }
                 else if (value == "--latest") result.Latest = true;
                 else if (value == "--follow-latest") result.FollowLatest = true;
                 else if (value == "--parent-pid")
@@ -62,6 +74,40 @@ namespace CodexTokenMeter
                 result.Latest = String.IsNullOrEmpty(result.Thread);
             }
             return result;
+        }
+    }
+
+    internal sealed class BubbleInstanceLock : IDisposable
+    {
+        private Mutex mutex;
+        private bool acquired;
+
+        public BubbleInstanceLock(string key)
+        {
+            if (String.IsNullOrEmpty(key)) return;
+            string identity;
+            using (WindowsIdentity user = WindowsIdentity.GetCurrent())
+                identity = user.User.Value;
+            string name;
+            using (SHA256 hash = SHA256.Create())
+                name = BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(identity + ":" + key)))
+                    .Replace("-", "");
+            mutex = new Mutex(false, @"Local\CodexTokenMeter." + name);
+            try
+            {
+                try { acquired = mutex.WaitOne(15000); }
+                catch (AbandonedMutexException) { acquired = true; }
+                if (!acquired) throw new TimeoutException("已有气泡正在运行，未重复打开窗口。");
+            }
+            catch { Dispose(); throw; }
+        }
+
+        public void Dispose()
+        {
+            if (mutex == null) return;
+            if (acquired) { mutex.ReleaseMutex(); acquired = false; }
+            mutex.Dispose();
+            mutex = null;
         }
     }
 
@@ -236,6 +282,7 @@ namespace CodexTokenMeter
             if (Flag(last, "stale")) note = "等待新快照；当前为已记录用量的任务均速。";
             if (Flag(last, "partial")) note = "历史计数不完整；仅显示可核实的用量。";
             if (Text(source, "selection") == "latest") note += " 启动时自动选定最新会话。";
+            if (Text(source, "selection") == "follow-latest") note += " 自动跟随最近活动会话。";
             Control<TextBlock>("DataNote").Text = note;
             Control<Grid>("Header").ToolTip = caption + " · " + threadLabel +
                 "\n拖动移动；点击展开；右键置顶或退出。\n" + note;
@@ -257,6 +304,7 @@ namespace CodexTokenMeter
             shell.Background = SystemColors.WindowBrush;
             shell.BorderBrush = SystemColors.WindowTextBrush;
             shell.Effect = null;
+            Control<Border>("ReadabilityLayer").Visibility = Visibility.Collapsed;
             Control<Border>("SheenLayer").Visibility = Visibility.Collapsed;
             Control<Border>("BloomLayer").Visibility = Visibility.Collapsed;
             Control<Border>("Highlight").Visibility = Visibility.Collapsed;
@@ -388,6 +436,28 @@ namespace CodexTokenMeter
 
         public void StartUpdates()
         {
+            if (options.HostStdin)
+            {
+                // The shared host owns this pipe. EOF must take the normal close path,
+                // so the window disposes its backend before a replacement can open.
+                Task.Run(delegate
+                {
+                    try
+                    {
+                        using (Stream input = Console.OpenStandardInput())
+                        {
+                            byte[] buffer = new byte[64];
+                            while (input.Read(buffer, 0, buffer.Length) != 0) { }
+                        }
+                    }
+                    catch (IOException) { }
+                    if (!Window.Dispatcher.HasShutdownStarted)
+                        Window.Dispatcher.BeginInvoke(new Action(delegate
+                        {
+                            if (!disposed) Window.Close();
+                        }));
+                });
+            }
             timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             timer.Tick += delegate
             {
@@ -443,9 +513,11 @@ namespace CodexTokenMeter
         private static int Main(string[] args)
         {
             bool check = Array.IndexOf(args, "--check") >= 0;
+            bool hosted = Array.IndexOf(args, "--host-stdin") >= 0;
             try
             {
                 Options options = Options.Parse(args);
+                using (BubbleInstanceLock instance = new BubbleInstanceLock(options.Check ? null : options.SingletonKey))
                 using (BubbleController controller = new BubbleController(options))
                 {
                     controller.Initialize();
@@ -457,6 +529,8 @@ namespace CodexTokenMeter
                         return 0;
                     }
                     controller.StartUpdates();
+                    if (options.HostStdin)
+                        controller.Window.Loaded += delegate { WriteResult("{\"type\":\"ready\"}", false); };
                     Application application = new Application();
                     application.ShutdownMode = ShutdownMode.OnMainWindowClose;
                     application.Run(controller.Window);
@@ -465,7 +539,7 @@ namespace CodexTokenMeter
             }
             catch (Exception exception)
             {
-                if (check) WriteResult(exception.ToString(), true);
+                if (check || hosted) WriteResult(exception.ToString(), true);
                 else MessageBox.Show(exception.Message, "Codex Token Meter",
                     MessageBoxButton.OK, MessageBoxImage.Error);
                 return 1;

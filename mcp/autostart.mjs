@@ -1,19 +1,14 @@
-import { spawn, spawnSync } from 'node:child_process';
-import { statSync as stat, readFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import readline from 'node:readline';
+import { bubbleEndpoint, openBubbleLease } from './shared-bubble.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const executable = join(root, 'dist', 'CodexTokenMeter-' + manifest.version + '.exe');
-const launcher = join(root, 'scripts', 'launch-bubble.mjs');
 const testMode = process.env.CODEX_TOKEN_METER_TEST_MODE === '1';
-let bubble;
-
-function file(path) {
-  try { return stat(path).isFile() ? stat(path) : null; } catch { return null; }
-}
+let lease;
 
 function reply(id, result, error) {
   const response = error
@@ -24,32 +19,14 @@ function reply(id, result, error) {
 
 function startBubble() {
   if (testMode || process.platform !== 'win32') return;
-  const framework = ['Framework64', 'Framework']
-    .map(architecture => join(process.env.SystemRoot || 'C:/Windows',
-      'Microsoft.NET', architecture, 'v4.0.30319'))
-    .find(candidate => file(join(candidate, 'csc.exe')));
-  if (!framework) throw new Error('Windows .NET Framework compiler is unavailable.');
-  const binaryTime = file(executable)?.mtimeMs || 0;
-  const inputTime = Math.max(file(join(root, 'native', 'Bubble.cs'))?.mtimeMs || 0,
-    file(join(root, 'native', 'bubble.xaml'))?.mtimeMs || 0);
-  if (inputTime > binaryTime) {
-    const build = spawnSync(process.execPath, [launcher, '--build'], {
-      cwd: root, encoding: 'utf8', timeout: 30000, windowsHide: true,
-    });
-    if (build.status !== 0) throw new Error(build.stderr || build.stdout || 'Bubble build failed.');
-  }
-  const args = process.env.CODEX_THREAD_ID
-    ? ['--thread', process.env.CODEX_THREAD_ID]
-    : ['--follow-latest'];
-  args.push('--parent-pid', String(process.pid));
-  bubble = spawn(executable, args, {
-    cwd: root,
-    env: { ...process.env, CODEX_TOKEN_METER_NODE: process.execPath },
-    detached: false,
-    stdio: 'ignore',
-    windowsHide: false,
+  const endpoint = bubbleEndpoint();
+  lease = openBubbleLease({
+    endpoint,
+    spawnBroker: () => spawn(process.execPath, [join(root, 'mcp', 'bubble-broker.mjs'), endpoint], {
+      cwd: root, env: process.env, detached: true, stdio: 'ignore', windowsHide: true,
+    }),
+    onError: error => process.stderr.write('Token Meter auto-start: ' + error.message + '\n'),
   });
-  bubble.on('error', error => process.stderr.write('Token Meter bubble: ' + error.message + '\n'));
 }
 
 try { startBubble(); }
@@ -64,7 +41,7 @@ input.on('line', line => {
     reply(message.id, {
       protocolVersion: message.params?.protocolVersion || '2024-11-05',
       capabilities: {},
-      serverInfo: { name: 'codex-token-meter-autostart', version: '0.5.0' },
+      serverInfo: { name: 'codex-token-meter-autostart', version: manifest.version },
     });
   } else if (message.method === 'ping') {
     reply(message.id, {});
@@ -75,6 +52,7 @@ input.on('line', line => {
   }
 });
 input.on('close', () => {
-  if (bubble && !bubble.killed) bubble.kill();
+  lease?.close();
   process.exit(0);
 });
+process.once('exit', () => lease?.close());
