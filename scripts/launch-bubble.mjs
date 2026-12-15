@@ -1,10 +1,11 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdir, stat } from 'node:fs/promises';
+import { mkdir, rmdir, stat, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const executable = join(root, 'dist', 'CodexTokenMeter.exe');
+const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+const executable = join(root, 'dist', 'CodexTokenMeter-' + manifest.version + '.exe');
 const source = join(root, 'native', 'Bubble.cs');
 const xaml = join(root, 'native', 'bubble.xaml');
 
@@ -25,6 +26,21 @@ async function main() {
   const inputTime = Math.max((await stat(source)).mtimeMs, (await stat(xaml)).mtimeMs);
   if (inputTime > binaryTime) {
     await mkdir(dirname(executable), { recursive: true });
+    const lock = join(dirname(executable), '.CodexTokenMeter-build.lock');
+    let acquired = false;
+    const deadline = Date.now() + 30000;
+    while (!acquired) {
+      try {
+        await mkdir(lock);
+        acquired = true;
+      } catch (error) {
+        if (error.code !== 'EEXIST') throw error;
+        if (await stat(executable).then(info => info.mtimeMs, () => 0) >= inputTime) break;
+        if (Date.now() >= deadline) throw new Error('Timed out waiting for the native bubble build.');
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+    }
+    if (acquired) try {
     const references = [
       'System.dll', 'System.Core.dll', 'System.Xaml.dll',
       'System.Net.Http.dll', 'System.Web.Extensions.dll',
@@ -37,6 +53,9 @@ async function main() {
     ], { cwd: root, encoding: 'utf8', timeout: 30000, windowsHide: true });
     if (build.status !== 0) {
       throw new Error(build.stdout || build.stderr || String(build.error));
+    }
+    } finally {
+      await rmdir(lock).catch(() => {});
     }
   }
   const args = process.argv.slice(2);

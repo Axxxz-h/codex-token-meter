@@ -5,7 +5,9 @@ description: Show a native Windows bubble with output and total token throughput
 
 # Token Meter bubble
 
-Use the bundled native Windows window when the user requests the token bubble. It displays task average throughput from local Codex rollout snapshots; it does not measure per-token instantaneous generation speed.
+The enabled plugin MCP server opens the native Windows bubble automatically when Codex starts its plugin host. It tracks `CODEX_THREAD_ID` when provided; otherwise it follows the most recently active local Codex conversation. Do not start a second bubble when this automatic window is already running.
+
+Only use the manual launch steps below when automatic startup is disabled or failed, and the user asks to open the bubble. The bubble displays task average throughput from local Codex rollout snapshots; it does not measure per-token instantaneous generation speed.
 
 ## Launch
 

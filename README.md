@@ -2,7 +2,11 @@
 
 用独立的 Windows 悬浮气泡查看 Codex 任务的 token 用量和任务平均速率。
 
-**版本 0.3.0：Codex 技能插件＋Windows 原生悬浮气泡。** 插件已通过本机 Codex CLI 的市场注册、安装及原生窗口诊断。
+**版本 0.5.0：Liquid Glass 风格的 Windows 原生悬浮气泡。** 保留 Codex 技能插件入口和本地任务统计。
+
+![Liquid Glass 原生气泡在明暗示例背景上的收起与展开效果](docs/assets/liquid-glass-preview.png)
+
+预览由实际 WPF 界面和合成用量日志渲染，示例背景用于检查透明度与文字可读性。
 
 ## 安装为 Codex 插件
 
@@ -13,11 +17,11 @@ codex plugin marketplace add https://github.com/Axxxz-h/codex-token-meter.git --
 codex plugin add codex-token-meter@codex-token-meter-marketplace
 ~~~
 
-安装后重新打开或重载 Codex 会话，在插件选择器里选择 **Token Meter 气泡**，发送“显示当前任务的 token 悬浮气泡”。插件会为当前会话打开独立 Windows 原生窗口。
+安装后重新打开或重载 Codex 会话，插件内置的本地 MCP 启动器会在 Codex 加载插件时自动显示独立原生气泡；无需每次再发启动提示。启用或升级插件后重新加载 Codex，使 MCP 启动器开始运行。若 Codex 提供当前会话标识，气泡会跟踪该会话；否则自动跟随最近更新的本机会话，并在新会话开始活动后切换。
 
 本地源码或发布包也能安装：将第一条命令的 GitHub 地址替换为项目的绝对目录，再执行第二条命令。发布 ZIP 需要先解压；插件市场目录位于项目的 .agents/plugins/marketplace.json。
 
-这是由技能入口启动的 Codex 插件，不会向 Codex 主程序注入界面，也不会在安装完成后自动常驻。首次启动会用系统自带编译器生成气泡程序；若插件缓存只读，可能需要允许写入该插件的 dist 目录。
+这是由插件内 MCP 生命周期入口启动的 Codex 插件，不会向 Codex 主程序注入界面。气泡随承载它的 Codex 插件宿主结束而退出。首次启动会用系统自带编译器生成气泡程序；若插件缓存只读，可能需要允许写入该插件的 dist 目录。
 
 发布包仍需要 Node.js；包含预编译的 Windows 气泡程序，并不是不依赖 Node.js 的独立安装程序。
 
@@ -57,9 +61,22 @@ node src/cli.mjs --latest
 ## 气泡操作
 
 - 默认仅显示状态点、输出任务均速和输入＋输出任务均速。
+- 高透光冷色玻璃、青紫色边缘色散、柔和阴影及随鼠标移动的表面高光。
+- 展开约 260 毫秒、收起约 200 毫秒；支持连续切换，空格或回车展开/收起，Escape 收起。
+- 启动时遵循 Windows 减少动画和高对比度设置。
 - 拖动气泡可移动；点击展开累计计数、会话和数据说明。
 - 右键菜单可切换置顶或退出，关闭时只清理该气泡自己启动的服务。
 - 数据过期或不完整时显示警示状态，不把旧快照当作连续生成计数。
+
+## 自动启动
+
+v0.5.0 将本机 MCP 启动器随插件启用。Codex 加载插件后会显示一个跟踪当前会话（或最近活动本机会话）的气泡；关闭 Codex 插件宿主时会自动退出。若你的 Codex 版本未自动启用插件 MCP 服务，可在插件设置中启用它并重载 Codex。当前插件生命周期按 Codex 宿主启动，因此不会为同一个宿主里的每个对话窗口分别创建独立气泡。
+
+## Liquid Glass 视觉实现
+
+参考 [原帖](https://x.com/Lovislexus/status/2131295853247881457) 所链接的 [GlassCard](https://liquidglass.onemorethink.dev/docs/card) 与 [GlassPopover](https://liquidglass.onemorethink.dev/docs/popover)，将玻璃边缘、透光层次和展开动效应用到 WPF 原生窗口。
+
+此处是原生视觉适配：使用透明混合、渐变和阴影，没有引入 React/WebGL 工具包，也没有采集屏幕。边缘色散由分层渐变模拟。WPF 透明窗口没有桌面背景的真实模糊或像素折射，背景轮廓仍清晰可见。高光仅响应鼠标移动，静止时不持续绘制动画。网页调试面板保留原有样式。
 
 ## 统计口径
 
@@ -111,9 +128,9 @@ npm.cmd run check
 
 执行 npm.cmd run package 会在 release 目录生成 Windows 插件 ZIP、SHA-256 校验文件和包内容清单。运行时文件及本机会话不会进入发布包。
 
-仓库提供 Windows 自动化测试和标签发布工作流。推送 v0.3.0 标签后，GitHub Actions 会重新执行测试、构建 ZIP 并创建带下载附件的 GitHub Release。
+仓库提供 Windows 自动化测试和标签发布工作流。推送 v0.5.0 标签后，GitHub Actions 会重新执行测试、构建 ZIP 并创建带下载附件的 GitHub Release。
 
-详细限制与数据处理见 [PRIVACY.md](PRIVACY.md)，版本说明见 [发布说明](docs/releases/v0.3.0.md)。
+详细限制与数据处理见 [PRIVACY.md](PRIVACY.md)，版本说明见 [发布说明](docs/releases/v0.5.0.md)。
 
 ## 项目范围
 

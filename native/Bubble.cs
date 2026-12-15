@@ -13,6 +13,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using IOPath = System.IO.Path;
@@ -24,7 +25,9 @@ namespace CodexTokenMeter
         public string Thread;
         public string SessionFile;
         public bool Latest;
+        public bool FollowLatest;
         public bool Check;
+        public int ParentProcessId;
 
         public static Options Parse(string[] args)
         {
@@ -34,6 +37,13 @@ namespace CodexTokenMeter
                 string value = args[index];
                 if (value == "--check") result.Check = true;
                 else if (value == "--latest") result.Latest = true;
+                else if (value == "--follow-latest") result.FollowLatest = true;
+                else if (value == "--parent-pid")
+                {
+                    if (++index >= args.Length || !Int32.TryParse(args[index], out result.ParentProcessId) ||
+                        result.ParentProcessId <= 0)
+                        throw new ArgumentException("自动启动父进程标识无效。");
+                }
                 else if (value == "--thread" || value == "--session-file" || value == "--file")
                 {
                     if (++index >= args.Length) throw new ArgumentException("缺少会话参数。");
@@ -43,8 +53,9 @@ namespace CodexTokenMeter
                 else throw new ArgumentException("无法识别的参数：" + value);
             }
             int selections = (result.Thread != null ? 1 : 0) +
-                (result.SessionFile != null ? 1 : 0) + (result.Latest ? 1 : 0);
-            if (selections > 1) throw new ArgumentException("会话、文件和最新会话只能选择一种。");
+                (result.SessionFile != null ? 1 : 0) + (result.Latest ? 1 : 0) +
+                (result.FollowLatest ? 1 : 0);
+            if (selections > 1) throw new ArgumentException("会话、文件和最新会话跟踪方式只能选择一种。");
             if (selections == 0)
             {
                 result.Thread = Environment.GetEnvironmentVariable("CODEX_THREAD_ID");
@@ -60,6 +71,7 @@ namespace CodexTokenMeter
         private readonly string root;
         private readonly JavaScriptSerializer json = new JavaScriptSerializer();
         private Process backend;
+        private Process parentProcess;
         private HttpClient client;
         private DispatcherTimer timer;
         private Task<string> pending;
@@ -135,6 +147,12 @@ namespace CodexTokenMeter
             }
             Window.Left = SystemParameters.WorkArea.Right - Window.Width - 20;
             Window.Top = SystemParameters.WorkArea.Bottom - Window.Height - 20;
+            ApplyAccessibility();
+            if (options.ParentProcessId > 0)
+            {
+                try { parentProcess = Process.GetProcessById(options.ParentProcessId); }
+                catch (ArgumentException) { throw new InvalidOperationException("Codex 已结束，本次自动启动已取消。"); }
+            }
             string node = Environment.GetEnvironmentVariable("CODEX_TOKEN_METER_NODE");
             if (String.IsNullOrEmpty(node)) node = "node.exe";
             List<string> arguments = new List<string> {
@@ -148,6 +166,7 @@ namespace CodexTokenMeter
             {
                 arguments.Add("--file"); arguments.Add(options.SessionFile);
             }
+            else if (options.FollowLatest) arguments.Add("--follow-latest");
             else arguments.Add("--latest");
             List<string> quoted = arguments.ConvertAll<string>(Quote);
             ProcessStartInfo start = new ProcessStartInfo(node, String.Join(" ", quoted.ToArray()));
@@ -222,18 +241,65 @@ namespace CodexTokenMeter
                 "\n拖动移动；点击展开；右键置顶或退出。\n" + note;
         }
 
+        private bool Animate
+        {
+            get { return !options.Check && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast; }
+        }
+
+        private void ApplyAccessibility()
+        {
+            if (!SystemParameters.HighContrast) return;
+            Window.Resources["TextPrimary"] = SystemColors.WindowTextBrush;
+            Window.Resources["TextSecondary"] = SystemColors.WindowTextBrush;
+            Window.Resources["Accent"] = SystemColors.WindowTextBrush;
+            Window.Resources["Divider"] = SystemColors.WindowTextBrush;
+            Border shell = Control<Border>("Shell");
+            shell.Background = SystemColors.WindowBrush;
+            shell.BorderBrush = SystemColors.WindowTextBrush;
+            shell.Effect = null;
+            Control<Border>("SheenLayer").Visibility = Visibility.Collapsed;
+            Control<Border>("BloomLayer").Visibility = Visibility.Collapsed;
+            Control<Border>("Highlight").Visibility = Visibility.Collapsed;
+            Control<Border>("ChromaticEdge").Visibility = Visibility.Collapsed;
+            Control<Border>("CyanFringe").Visibility = Visibility.Collapsed;
+            Control<Border>("VioletFringe").Visibility = Visibility.Collapsed;
+        }
+
+        private void Resize(DependencyProperty property, double value, int milliseconds)
+        {
+            double current = (double)Window.GetValue(property);
+            Window.BeginAnimation(property, null);
+            Window.SetValue(property, value);
+            if (!Animate) return;
+            Window.BeginAnimation(property, new DoubleAnimation(current, value,
+                TimeSpan.FromMilliseconds(milliseconds)) {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                FillBehavior = FillBehavior.Stop
+            });
+        }
+
         private void ToggleDetails()
         {
             double oldWidth = Window.Width, oldHeight = Window.Height;
             expanded = !expanded;
-            Control<StackPanel>("Details").Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+            StackPanel details = Control<StackPanel>("Details");
+            details.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+            details.BeginAnimation(UIElement.OpacityProperty, null);
+            details.Opacity = 1;
+            if (expanded && Animate)
+                details.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1,
+                    TimeSpan.FromMilliseconds(240)) { FillBehavior = FillBehavior.Stop });
             Control<TextBlock>("Chevron").Text = expanded ? "⌃" : "⌄";
-            Window.Width = expanded ? 288 : 260;
-            Window.Height = expanded ? 272 : 82;
-            double left = Window.Left + oldWidth - Window.Width;
-            double top = Window.Top + oldHeight - Window.Height;
-            if (left >= SystemParameters.VirtualScreenLeft) Window.Left = left;
-            if (top >= SystemParameters.VirtualScreenTop) Window.Top = top;
+            System.Windows.Automation.AutomationProperties.SetName(Control<Grid>("Header"),
+                expanded ? "Token 均速，按空格或回车收起详情" : "Token 均速，按空格或回车展开详情");
+            double width = expanded ? 312 : 280, height = expanded ? 286 : 92;
+            double left = Math.Max(SystemParameters.VirtualScreenLeft, Window.Left + oldWidth - width);
+            double top = Math.Max(SystemParameters.VirtualScreenTop, Window.Top + oldHeight - height);
+            int duration = expanded ? 260 : 200;
+            Resize(Window.WidthProperty, width, duration);
+            Resize(Window.HeightProperty, height, duration);
+            Resize(Window.LeftProperty, left, duration);
+            Resize(Window.TopProperty, top, duration);
         }
 
         private void ConfigureInteractions()
@@ -246,9 +312,35 @@ namespace CodexTokenMeter
             menu.Items.Add(pin);
             menu.Items.Add(exit);
             Control<Border>("Shell").ContextMenu = menu;
+            Border highlight = Control<Border>("Highlight");
+            Control<Border>("Shell").MouseEnter += delegate { FadeHighlight(highlight, 1); };
+            Control<Border>("Shell").MouseLeave += delegate { FadeHighlight(highlight, 0); };
+            Control<Border>("Shell").MouseMove += delegate(object sender, MouseEventArgs e)
+            {
+                if (SystemParameters.HighContrast || !SystemParameters.ClientAreaAnimation) return;
+                Point point = e.GetPosition(highlight);
+                RadialGradientBrush brush = highlight.Background as RadialGradientBrush;
+                if (brush != null && highlight.ActualWidth > 0 && highlight.ActualHeight > 0)
+                    brush.Center = brush.GradientOrigin = new Point(point.X / highlight.ActualWidth,
+                        point.Y / highlight.ActualHeight);
+            };
+            Control<Grid>("Header").KeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.Key == Key.Space || e.Key == Key.Enter) { ToggleDetails(); e.Handled = true; }
+                else if (e.Key == Key.Escape && expanded) { ToggleDetails(); e.Handled = true; }
+            };
             Control<Grid>("Header").MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
             {
                 if (e.ClickCount > 1) return;
+                Control<Grid>("Header").Focus();
+                double right = Window.Left + Window.Width, bottom = Window.Top + Window.Height;
+                foreach (DependencyProperty property in new DependencyProperty[] {
+                    Window.WidthProperty, Window.HeightProperty, Window.LeftProperty, Window.TopProperty })
+                    Window.BeginAnimation(property, null);
+                Window.Width = expanded ? 312 : 280;
+                Window.Height = expanded ? 286 : 92;
+                Window.Left = Math.Max(SystemParameters.VirtualScreenLeft, right - Window.Width);
+                Window.Top = Math.Max(SystemParameters.VirtualScreenTop, bottom - Window.Height);
                 double left = Window.Left, top = Window.Top;
                 try { Window.DragMove(); } catch (InvalidOperationException) { }
                 if (Math.Abs(Window.Left - left) < 3 && Math.Abs(Window.Top - top) < 3)
@@ -258,11 +350,30 @@ namespace CodexTokenMeter
             Window.Closed += delegate { Dispose(); };
         }
 
+        private void FadeHighlight(Border highlight, double opacity)
+        {
+            double current = highlight.Opacity;
+            highlight.BeginAnimation(UIElement.OpacityProperty, null);
+            highlight.Opacity = opacity;
+            if (Animate) highlight.BeginAnimation(UIElement.OpacityProperty,
+                new DoubleAnimation(current, opacity, TimeSpan.FromMilliseconds(160)) {
+                    FillBehavior = FillBehavior.Stop
+                });
+        }
+
         public Dictionary<string, object> Diagnostics()
         {
             double collapsedHeight = Window.Height;
             ToggleDetails();
             double expandedHeight = Window.Height;
+            FrameworkElement surface = (FrameworkElement)Window.Content;
+            surface.Measure(new Size(Window.Width, Window.Height));
+            surface.Arrange(new Rect(0, 0, Window.Width, Window.Height));
+            surface.UpdateLayout();
+            FrameworkElement content = Control<StackPanel>("Content");
+            FrameworkElement viewport = (FrameworkElement)content.Parent;
+            content.Measure(new Size(viewport.ActualWidth, Double.PositiveInfinity));
+            bool detailsFit = content.DesiredSize.Height <= viewport.ActualHeight + 0.5;
             ToggleDetails();
             return new Dictionary<string, object> {
                 {"WindowType", Window.GetType().FullName}, {"WindowStyle", Window.WindowStyle.ToString()},
@@ -271,7 +382,7 @@ namespace CodexTokenMeter
                 {"InputCountText", Control<TextBlock>("InputCount").Text},
                 {"OutputCountText", Control<TextBlock>("OutputCount").Text},
                 {"ThreadId", Text(last, "threadId")}, {"CollapsedHeight", collapsedHeight},
-                {"ExpandedHeight", expandedHeight}, {"BackendPort", backendPort}
+                {"ExpandedHeight", expandedHeight}, {"DetailsFit", detailsFit}, {"BackendPort", backendPort}
             };
         }
 
@@ -281,6 +392,7 @@ namespace CodexTokenMeter
             timer.Tick += delegate
             {
                 if (disposed) return;
+                if (parentProcess != null && parentProcess.HasExited) { Window.Close(); return; }
                 if (backend.HasExited) { Disconnected("本地服务已停止，请右键退出后重新启动。"); timer.Stop(); return; }
                 if (pending != null && pending.IsCompleted)
                 {
@@ -312,6 +424,7 @@ namespace CodexTokenMeter
                 try { if (!backend.HasExited) { backend.Kill(); backend.WaitForExit(3000); } }
                 finally { backend.Dispose(); }
             }
+            if (parentProcess != null) parentProcess.Dispose();
         }
     }
 

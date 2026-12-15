@@ -35,16 +35,17 @@ test('native bubble renders verified counters without relying on PowerShell scri
   assert.equal(data.OutputCountText, '20');
   assert.equal(data.ThreadId, THREAD);
   assert.ok(data.ExpandedHeight > data.CollapsedHeight);
+  assert.equal(data.DetailsFit, true, 'Expanded details must fit without clipping');
   await assert.rejects(fetch('http://127.0.0.1:' + data.BackendPort + '/api/state', {
     signal: AbortSignal.timeout(2000),
   }), 'The native window must stop the backend process it owns');
 });
 
-test('native launcher rejects ambiguous session selection', {
+test('native launcher rejects conflicting session tracking modes', {
   skip: process.platform !== 'win32', timeout: 30000,
 }, () => {
   const result = spawnSync(process.env.ComSpec || 'cmd.exe', [
-    '/d', '/c', join(root, 'start-bubble.cmd'), '--check', '--latest', '--thread', THREAD,
+    '/d', '/c', join(root, 'start-bubble.cmd'), '--check', '--latest', '--follow-latest',
   ], { cwd: root, encoding: 'utf8', timeout: 25000, windowsHide: true });
   assert.equal(result.status, 1);
   assert.ok(result.stderr.trim(), 'Invalid session selection must explain the error');

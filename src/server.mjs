@@ -15,9 +15,10 @@ const assets = {
 export async function startServer({
   sessionFile = null, sessionsDir = join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'sessions'),
   threadId = null, latest = false, port = 4317, pollMs = 500,
+  followLatest = false,
 } = {}) {
-  if (!sessionFile && !threadId && !latest) {
-    throw new Error('请选择 --latest、--thread 或 --file。');
+  if (!sessionFile && !threadId && !latest && !followLatest) {
+    throw new Error('请选择 --latest、--follow-latest、--thread 或 --file。');
   }
   let state = createMetricsState();
   let file = sessionFile;
@@ -26,7 +27,7 @@ export async function startServer({
   let inFlight = null;
   const source = {
     status: 'waiting', file: file ? basename(file) : null,
-    selection: sessionFile ? 'file' : threadId ? 'thread' : 'latest',
+    selection: sessionFile ? 'file' : threadId ? 'thread' : followLatest ? 'follow-latest' : 'latest',
     skippedLines: 0, note: '等待所选会话文件',
   };
   async function poll() {
@@ -38,6 +39,16 @@ export async function startServer({
           file = await findLatestRollout(sessionsDir, { threadId });
           if (!file) return;
           source.file = basename(file);
+        }
+        if (followLatest) {
+          const latestFile = await findLatestRollout(sessionsDir);
+          if (latestFile && latestFile !== file) {
+            file = latestFile;
+            cursor = undefined;
+            state = createMetricsState();
+            source.file = basename(file);
+            source.note = '最近活动会话已切换';
+          }
         }
         const batch = await readRollout(file, cursor);
         if (threadId && batch.events.some(event =>

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFile, appendFile } from 'node:fs/promises';
+import { writeFile, appendFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startServer } from '../src/server.mjs';
-import { lines, sessionRecords, usage, temporaryDirectory } from './fixtures.mjs';
+import { THREAD, lines, sessionRecords, usage, temporaryDirectory } from './fixtures.mjs';
 
 async function fixture(t) {
   const dir = await temporaryDirectory(t);
@@ -67,4 +67,31 @@ test('appended usage reaches the API without restarting the service', async t =>
   } while (latest.outputTokens !== 40 && Date.now() < deadline);
   assert.equal(latest.outputTokens, 40);
   assert.equal(latest.totalTokens, 240);
+});
+
+test('follow-latest switches to a newly active Codex conversation', async t => {
+  const dir = await temporaryDirectory(t);
+  const sessions = join(dir, 'sessions');
+  await mkdir(sessions);
+  const first = join(sessions, 'rollout-2026-01-01-' + THREAD + '.jsonl');
+  await writeFile(first, lines(sessionRecords()));
+  const service = await startServer({ sessionsDir: sessions, followLatest: true, port: 0, pollMs: 20 });
+  t.after(() => service.close());
+  const url = new URL('/api/state', service.url);
+  url.search = new URL(service.url).search;
+  const otherThread = '22222222-2222-4222-8222-222222222222';
+  const records = sessionRecords().map(record => record.type === 'session_meta'
+    ? { ...record, payload: { ...record.payload, id: otherThread } } : record);
+  const second = join(sessions, 'rollout-2026-01-02-' + otherThread + '.jsonl');
+  await writeFile(second, lines(records));
+  let latest;
+  const deadline = Date.now() + 2000;
+  do {
+    await new Promise(resolve => setTimeout(resolve, 25));
+    latest = await (await fetch(url)).json();
+  } while (latest.threadId !== otherThread && Date.now() < deadline);
+  assert.equal(latest.threadId, otherThread);
+  assert.equal(latest.outputTokens, 20);
+  assert.equal(latest.source.selection, 'follow-latest');
+  assert.equal(latest.source.file, 'rollout-2026-01-02-' + otherThread + '.jsonl');
 });

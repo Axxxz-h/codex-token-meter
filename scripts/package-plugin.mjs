@@ -11,7 +11,7 @@ const output = join(root, 'release');
 const stage = join(output, name);
 await mkdir(stage, { recursive: true });
 const included = [
-  '.codex-plugin', '.agents', 'skills', 'native', 'scripts', 'src', 'public',
+  '.codex-plugin', '.agents', 'skills', 'native', 'scripts', 'src', 'public', 'mcp', '.mcp.json',
   'start-bubble.cmd', 'package.json', 'README.md', 'PRIVACY.md', 'test', 'docs',
 ];
 for (const item of included) {
@@ -22,7 +22,8 @@ const build = spawnSync(process.execPath, [join(root, 'scripts/launch-bubble.mjs
 });
 if (build.status !== 0) throw new Error(build.stderr || build.stdout || 'Native build failed');
 await mkdir(join(stage, 'dist'), { recursive: true });
-await cp(join(root, 'dist/CodexTokenMeter.exe'), join(stage, 'dist/CodexTokenMeter.exe'));
+await cp(build.stdout.trim(),
+  join(stage, 'dist/CodexTokenMeter-' + manifest.version + '.exe'));
 const fileList = [];
 async function inventory(dir, prefix = '') {
   for (const item of await readdir(dir, { withFileTypes: true })) {

@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "codex_token_meter_autostart": {
+      "command": "node",
+      "args": [
+        "mcp/autostart.mjs"
+      ],
+      "cwd": "${PLUGIN_ROOT}",
+      "env_vars": [
+        "CODEX_THREAD_ID",
+        "CODEX_HOME",
+        "PATH",
+        "USERPROFILE",
+        "SystemRoot"
+      ],
+      "enabled": true,
+      "startup_timeout_sec": 120,
+      "tools": {}
+    }
+  }
+}

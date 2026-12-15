@@ -7,10 +7,12 @@ const help = [
   'Codex Token Meter · 本地用量面板',
   '',
   'node src/cli.mjs --latest',
+  'node src/cli.mjs --follow-latest',
   'node src/cli.mjs --thread <会话 UUID>',
   'node src/cli.mjs --file <rollout.jsonl>',
   '',
   '--latest            启动时选择最新会话，之后固定跟踪该会话',
+  '--follow-latest     自动切换到最近更新的会话',
   '--thread <UUID>     固定跟踪指定会话；默认读取 CODEX_THREAD_ID',
   '--file <path>       只读跟踪明确指定的 JSONL 文件',
   '--sessions-dir <p>  自定义 sessions 目录；默认 CODEX_HOME/sessions',
@@ -24,16 +26,18 @@ async function main() {
   const { values } = parseArgs({
     options: {
       latest: { type: 'boolean' }, thread: { type: 'string' }, file: { type: 'string' },
+      'follow-latest': { type: 'boolean' },
       'sessions-dir': { type: 'string' }, port: { type: 'string', default: '4317' },
       json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     },
     strict: true, allowPositionals: false,
   });
   if (values.help) { console.log(help); return; }
-  if ([values.latest, values.thread, values.file].filter(Boolean).length > 1) {
-    throw new Error('--latest、--thread 和 --file 只能选择一种。');
+  if ([values.latest, values['follow-latest'], values.thread, values.file].filter(Boolean).length > 1) {
+    throw new Error('--latest、--follow-latest、--thread 和 --file 只能选择一种。');
   }
-  const threadId = values.thread || (!values.file && !values.latest ? process.env.CODEX_THREAD_ID : null);
+  const threadId = values.thread || (!values.file && !values.latest && !values['follow-latest']
+    ? process.env.CODEX_THREAD_ID : null);
   if (threadId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(threadId)) {
     throw new Error('--thread 必须是有效的会话 UUID。');
   }
@@ -44,6 +48,7 @@ async function main() {
     sessionFile: values.file ? resolve(values.file) : null,
     sessionsDir: values['sessions-dir'] ? resolve(values['sessions-dir']) : undefined,
     threadId, latest: Boolean(values.latest), port: Number(values.port),
+    followLatest: Boolean(values['follow-latest']),
   });
   if (values.json) console.log(JSON.stringify({ type: 'ready', url: service.url }));
   else console.log([
