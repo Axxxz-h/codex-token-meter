@@ -6,7 +6,13 @@
 
 ![Liquid Glass 原生气泡在明暗示例背景上的收起与展开效果](docs/assets/liquid-glass-preview.png)
 
-预览由实际 WPF 界面和合成用量日志渲染，示例背景用于检查透明度与文字可读性。
+预览由 0.7.0 的实际 WPF 界面（2 倍渲染）和合成用量日志生成，示例背景用于检查透明度与文字可读性。
+
+网页调试面板（0.7.0 WebGL2 玻璃引擎，实时数据下的首屏与下方卡片）：
+
+![网页调试面板首屏](docs/assets/panel-liquid-glass.png)
+
+![网页调试面板的计数与数据来源卡片](docs/assets/panel-liquid-glass-details.png)
 
 ## 安装为 Codex 插件
 
