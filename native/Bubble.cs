@@ -125,7 +125,9 @@ namespace CodexTokenMeter
                 double accel = omega * omega * (target - X) - 2.0 * zeta * omega * V;
                 V += accel * dt;
                 X += V * dt;
-                if (Math.Abs(target - X) < 0.004 && Math.Abs(V) < 0.05) { X = target; V = 0; return false; }
+                // Snap early: the last 0.02px is invisible and only stretches the animation tail.
+                double tolerance = Math.Max(0.02, Math.Abs(target) * 0.0005);
+                if (Math.Abs(target - X) < tolerance && Math.Abs(V) < 0.4) { X = target; V = 0; return false; }
                 return true;
             }
         }
@@ -145,14 +147,18 @@ namespace CodexTokenMeter
         private Dictionary<string, object> last;
         public Window Window { get; private set; }
 
-        // Optics + motion state (kit constants: HOVER_X 17/0.42, HOVER_Y 12/0.34, PRESS 16/0.6, glow 4.2/0.85).
+        // Optics + motion state. Frequencies are raised above the reference kit (hover 17, press 16, glow 4.2)
+        // so the layered WPF window reacts within ~100 ms instead of visibly easing for half a second.
         private readonly Spring winW = new Spring(280), winH = new Spring(92);
         private readonly Spring hoverX = new Spring(0), hoverY = new Spring(0), press = new Spring(0);
-        private readonly Spring presence = new Spring(0), glow = new Spring(0);
+        private readonly Spring presence = new Spring(0), glow = new Spring(0), bump = new Spring(0);
         private readonly Spring chevron = new Spring(0), rim = new Spring(0);
         private readonly Spring detailsFade = new Spring(0), detailsLift = new Spring(0);
-        private DispatcherTimer motion;
+        private bool motionHooked;
+        private TimeSpan lastRender = TimeSpan.MinValue;
+        private Grid haloLayer;
         private Border shell;
+        private Border sheenLayer;
         private ScaleTransform shellScale;
         private Border highlightLayer;
         private Border rimLayer;
@@ -164,6 +170,7 @@ namespace CodexTokenMeter
         private TranslateTransform detailsShift;
         private Ellipse statusDot;
         private ScaleTransform statusDotScale;
+        private ScaleTransform pulseScale;
         private double targetWidth = 280, targetHeight = 92, anchorRight, anchorBottom;
         private double pointerX = 0.5, pointerY = 0.15, rimTarget, glowX = 0.5, glowY = 0.15;
         private bool pointerInside, pointerDown, breathing;
@@ -368,12 +375,15 @@ namespace CodexTokenMeter
             Control<Border>("Caustic").Visibility = Visibility.Collapsed;
             Control<Border>("InnerShadow").Visibility = Visibility.Collapsed;
             Control<Border>("RimLight").Visibility = Visibility.Collapsed;
+            haloLayer.Visibility = Visibility.Collapsed;
         }
 
         private void CacheLayers()
         {
+            haloLayer = Control<Grid>("Halo");
             shell = Control<Border>("Shell");
             shellScale = shell.RenderTransform as ScaleTransform;
+            sheenLayer = Control<Border>("SheenLayer");
             highlightLayer = Control<Border>("Highlight");
             highlightBrush = highlightLayer.Background as RadialGradientBrush;
             rimLayer = Control<Border>("RimLight");
@@ -395,16 +405,37 @@ namespace CodexTokenMeter
             return value < 0 ? 0 : (value > 1 ? 1 : value);
         }
 
+        // Frames are driven by the WPF render loop (vsync aligned) instead of a 16 ms timer, so the
+        // window never queues extra frames and each step uses the real elapsed time.
         private void EnsureMotion()
         {
-            if (!Animate) return;
-            if (motion == null)
+            if (!Animate || motionHooked) return;
+            motionHooked = true;
+            lastRender = TimeSpan.MinValue;
+            CompositionTarget.Rendering += OnRendering;
+        }
+
+        private void StopMotionHook()
+        {
+            if (!motionHooked) return;
+            motionHooked = false;
+            CompositionTarget.Rendering -= OnRendering;
+        }
+
+        private void OnRendering(object sender, EventArgs e)
+        {
+            if (!Animate) { StopMotionHook(); return; }
+            double dt = 1.0 / 60.0;
+            RenderingEventArgs args = e as RenderingEventArgs;
+            if (args != null)
             {
-                motion = new DispatcherTimer(DispatcherPriority.Render);
-                motion.Interval = TimeSpan.FromMilliseconds(16);
-                motion.Tick += delegate { StepMotion(); };
+                if (lastRender == TimeSpan.MinValue) lastRender = args.RenderingTime;
+                double seconds = (args.RenderingTime - lastRender).TotalSeconds;
+                if (seconds <= 0.0005) return;
+                lastRender = args.RenderingTime;
+                dt = Math.Min(seconds, 1.0 / 20.0);
             }
-            if (!motion.IsEnabled) motion.Start();
+            if (!StepMotion(dt)) StopMotionHook();
         }
 
         private bool OverShell
@@ -415,38 +446,41 @@ namespace CodexTokenMeter
             }
         }
 
-        private void StepMotion()
+        private bool StepMotion(double dt)
         {
-            const double dt = 1.0 / 60.0;
             bool moving = false;
-            moving |= winW.Step(targetWidth, 17, 0.8, dt);
-            moving |= winH.Step(targetHeight, 17, 0.8, dt);
-            ApplyGeometry();
+            moving |= winW.Step(targetWidth, 26, 0.9, dt);
+            moving |= winH.Step(targetHeight, 26, 0.9, dt);
+            if (moving) ApplyGeometry();
             bool over = pointerInside && OverShell;
-            moving |= hoverX.Step(over ? 1 : 0, 17, 0.42, dt);
-            moving |= hoverY.Step(over ? 1 : 0, 12, 0.34, dt);
-            moving |= press.Step(pointerDown && over ? 1 : 0, 16, 0.6, dt);
-            moving |= presence.Step(over ? 1 : 0, 11, 1.0, dt);
-            moving |= glow.Step(0, 4.2, 0.85, dt);
-            moving |= chevron.Step(expanded ? 180 : 0, 14, 0.7, dt);
-            moving |= rim.Step(rimTarget, 12, 0.85, dt);
-            moving |= detailsFade.Step(expanded ? 1 : 0, 16, 0.9, dt);
-            moving |= detailsLift.Step(expanded ? 0 : 1, 14, 0.85, dt);
+            moving |= hoverX.Step(over ? 1 : 0, 28, 0.55, dt);
+            moving |= hoverY.Step(over ? 1 : 0, 20, 0.5, dt);
+            moving |= press.Step(pointerDown && over ? 1 : 0, 32, 0.72, dt);
+            moving |= presence.Step(over ? 1 : 0, 20, 0.9, dt);
+            moving |= glow.Step(0, 6.5, 0.72, dt);
+            moving |= bump.Step(0, 8.5, 0.6, dt);
+            moving |= chevron.Step(expanded ? 180 : 0, 26, 0.8, dt);
+            moving |= rim.Step(rimTarget, 24, 0.85, dt);
+            moving |= detailsFade.Step(expanded ? 1 : 0, 26, 0.95, dt);
+            moving |= detailsLift.Step(expanded ? 0 : 1, 22, 0.9, dt);
 
-            double sx = hoverX.X + press.X * 0.35;
-            double sy = hoverY.X + press.X * 0.55;
+            double hy = Clamp01(hoverY.X);
+            double sx = hoverX.X + press.X * 0.3;
+            double sy = hoverY.X + press.X * 0.5;
             if (shellScale != null)
             {
-                shellScale.ScaleX = 1.0 + 0.018 * sx;
-                shellScale.ScaleY = 1.0 + 0.032 * sy;
+                shellScale.ScaleX = 1.0 + 0.026 * sx;
+                shellScale.ScaleY = 1.0 + 0.045 * sy;
             }
             if (chevronRotate != null) chevronRotate.Angle = chevron.X;
             if (rimRotate != null) rimRotate.Angle = rim.X;
-            if (rimLayer != null) rimLayer.Opacity = Clamp01(presence.X) * 0.9;
-            if (causticLayer != null) causticLayer.Opacity = 0.45 + 0.3 * Clamp01(hoverY.X);
+            if (rimLayer != null) rimLayer.Opacity = 0.35 + 0.6 * Clamp01(presence.X);
+            if (haloLayer != null) haloLayer.Opacity = 0.62 + 0.38 * hy;
+            if (sheenLayer != null) sheenLayer.Opacity = 0.7 + 0.3 * hy;
+            if (causticLayer != null) causticLayer.Opacity = 0.55 + 0.4 * hy;
             if (highlightLayer != null)
             {
-                highlightLayer.Opacity = Clamp01(Math.Max(presence.X * 0.85, glow.X * 0.75));
+                highlightLayer.Opacity = Clamp01(Math.Max(presence.X * 0.92, glow.X * 0.9));
                 if (highlightBrush != null && !highlightBrush.IsFrozen)
                 {
                     double cx = glow.X > 0.05 ? glowX : pointerX;
@@ -454,11 +488,17 @@ namespace CodexTokenMeter
                     highlightBrush.Center = highlightBrush.GradientOrigin = new Point(Clamp01(cx), Clamp01(cy));
                 }
             }
+            if (pulseScale != null)
+            {
+                double s = 1.0 + 0.11 * Math.Max(0, bump.X);
+                pulseScale.ScaleX = s;
+                pulseScale.ScaleY = s;
+            }
             StackPanel details = Control<StackPanel>("Details");
             details.Opacity = Clamp01(detailsFade.X);
             if (detailsShift != null) detailsShift.Y = 10.0 * detailsLift.X;
 
-            if (!moving && motion != null) motion.Stop();
+            return moving;
         }
 
         private void ApplyGeometry()
@@ -466,13 +506,13 @@ namespace CodexTokenMeter
             double w = Math.Max(120.0, winW.X), h = Math.Max(60.0, winH.X);
             double left = Math.Max(SystemParameters.VirtualScreenLeft, anchorRight - w);
             double top = Math.Max(SystemParameters.VirtualScreenTop, anchorBottom - h);
-            if (Math.Abs(Window.Width - w) > 0.001) Window.Width = w;
-            if (Math.Abs(Window.Height - h) > 0.001) Window.Height = h;
-            if (Math.Abs(Window.Left - left) > 0.001) Window.Left = left;
-            if (Math.Abs(Window.Top - top) > 0.001) Window.Top = top;
+            if (Math.Abs(Window.Width - w) > 0.01) Window.Width = w;
+            if (Math.Abs(Window.Height - h) > 0.01) Window.Height = h;
+            if (Math.Abs(Window.Left - left) > 0.01) Window.Left = left;
+            if (Math.Abs(Window.Top - top) > 0.01) Window.Top = top;
         }
 
-        // A fresh value makes the glass around it brighten once, then settle (kit "pulse").
+        // A fresh value makes the glass around it brighten once and nudges the number itself.
         private void PulseAt(FrameworkElement element)
         {
             if (!Animate || shell == null || shell.ActualWidth <= 0 || shell.ActualHeight <= 0) return;
@@ -480,6 +520,8 @@ namespace CodexTokenMeter
             glowX = Clamp01(point.X / shell.ActualWidth);
             glowY = Clamp01(point.Y / shell.ActualHeight);
             glow.Set(1.15);
+            pulseScale = element.RenderTransform as ScaleTransform;
+            bump.Set(1.0);
             EnsureMotion();
         }
 
@@ -694,7 +736,7 @@ namespace CodexTokenMeter
             if (disposed) return;
             disposed = true;
             if (timer != null) timer.Stop();
-            if (motion != null) motion.Stop();
+            if (motionHooked) StopMotionHook();
             if (client != null) { client.CancelPendingRequests(); client.Dispose(); }
             if (backend != null)
             {
