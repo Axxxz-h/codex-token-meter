@@ -17,10 +17,10 @@
   <Grid>
     <!-- Halo: stacked translucent white rings fake a soft outer glow without a bitmap blur effect. -->
     <Grid x:Name="Halo" IsHitTestVisible="False">
-      <Border Margin="1.5" CornerRadius="44" Background="#12FFFFFF"/>
-      <Border Margin="3.5" CornerRadius="42" Background="#1CFFFFFF"/>
-      <Border Margin="5.5" CornerRadius="40" Background="#29FFFFFF"/>
-      <Border Margin="8" CornerRadius="37" Background="#38FFFFFF"/>
+      <Border Margin="1.5" CornerRadius="44" Background="#0AFFFFFF"/>
+      <Border Margin="3.5" CornerRadius="42" Background="#12FFFFFF"/>
+      <Border Margin="5.5" CornerRadius="40" Background="#1AFFFFFF"/>
+      <Border Margin="8" CornerRadius="37" Background="#24FFFFFF"/>
     </Grid>
     <Border x:Name="Shell" Margin="12" CornerRadius="34" BorderThickness="1"
             RenderTransformOrigin="0.5,0.5">
@@ -29,11 +29,11 @@
       </Border.RenderTransform>
       <Border.Background>
         <LinearGradientBrush StartPoint="0,0.05" EndPoint="1,1">
-          <GradientStop Color="#5CFFFFFF" Offset="0"/>
-          <GradientStop Color="#2EFFFFFF" Offset="0.28"/>
-          <GradientStop Color="#1AFFFFFF" Offset="0.52"/>
-          <GradientStop Color="#26FFFFFF" Offset="0.72"/>
-          <GradientStop Color="#3DFFFFFF" Offset="1"/>
+          <GradientStop Color="#44FFFFFF" Offset="0"/>
+          <GradientStop Color="#20FFFFFF" Offset="0.28"/>
+          <GradientStop Color="#0EFFFFFF" Offset="0.52"/>
+          <GradientStop Color="#1AFFFFFF" Offset="0.72"/>
+          <GradientStop Color="#2EFFFFFF" Offset="1"/>
         </LinearGradientBrush>
       </Border.Background>
       <Border.BorderBrush>
@@ -51,9 +51,9 @@
         <Border x:Name="ReadabilityLayer" Margin="4" CornerRadius="29" IsHitTestVisible="False">
           <Border.Background>
             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-              <GradientStop Color="#B8FFFFFF" Offset="0"/>
-              <GradientStop Color="#A8FFFFFF" Offset="0.5"/>
-              <GradientStop Color="#B4FFFFFF" Offset="1"/>
+              <GradientStop Color="#99FFFFFF" Offset="0"/>
+              <GradientStop Color="#8AFFFFFF" Offset="0.5"/>
+              <GradientStop Color="#96FFFFFF" Offset="1"/>
             </LinearGradientBrush>
           </Border.Background>
         </Border>

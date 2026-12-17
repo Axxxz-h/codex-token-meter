@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
@@ -14,9 +15,11 @@ using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Shell;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using IOPath = System.IO.Path;
@@ -111,6 +114,118 @@ namespace CodexTokenMeter
         }
     }
 
+    // Windows 11 acrylic backdrop: DWM blurs the desktop behind the window and tints it white,
+    // so the bubble is real see-through glass without the app ever reading screen pixels.
+    internal static class AcrylicBackdrop
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        private struct AccentPolicy
+        {
+            public int AccentState;
+            public int AccentFlags;
+            public int GradientColor;
+            public int AnimationId;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct CompositionData
+        {
+            public int Attribute;
+            public IntPtr Data;
+            public int SizeOfData;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref CompositionData data);
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmIsCompositionEnabled(out bool enabled);
+
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int widthEllipse, int heightEllipse);
+
+        [DllImport("user32.dll")]
+        private static extern int SetWindowRgn(IntPtr hwnd, IntPtr region, bool redraw);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+
+        public static bool Supported()
+        {
+            if (SystemParameters.HighContrast) return false;
+            // An unmanifested .NET Framework process reports 6.2 from Environment.OSVersion,
+            // so the real build number comes from the registry key Windows itself writes.
+            object raw = null;
+            try { raw = Microsoft.Win32.Registry.GetValue(
+                @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber", null); }
+            catch { raw = null; }
+            int build;
+            if (raw == null || !Int32.TryParse(Convert.ToString(raw), out build) || build < 22000) return false;
+            try
+            {
+                bool enabled;
+                if (DwmIsCompositionEnabled(out enabled) != 0 || !enabled) return false;
+            }
+            catch (DllNotFoundException) { return false; }
+            catch (EntryPointNotFoundException) { return false; }
+            return true;
+        }
+
+        public static bool Apply(Window window, byte tintAlpha)
+        {
+            IntPtr hwnd = new WindowInteropHelper(window).Handle;
+            if (hwnd == IntPtr.Zero) return false;
+            AccentPolicy policy = new AccentPolicy();
+            policy.AccentState = 4; // ACCENT_ENABLE_ACRYLICBLURBEHIND
+            policy.AccentFlags = 2;
+            policy.GradientColor = (tintAlpha << 24) | 0x00FFFFFF; // AABBGGRR: translucent white
+            int size = Marshal.SizeOf(typeof(AccentPolicy));
+            IntPtr buffer = Marshal.AllocHGlobal(size);
+            bool ok = false;
+            try
+            {
+                Marshal.StructureToPtr(policy, buffer, false);
+                CompositionData data = new CompositionData();
+                data.Attribute = 19; // WCA_ACCENT_POLICY
+                data.Data = buffer;
+                data.SizeOfData = size;
+                ok = SetWindowCompositionAttribute(hwnd, ref data) != 0;
+            }
+            catch (DllNotFoundException) { ok = false; }
+            catch (EntryPointNotFoundException) { ok = false; }
+            finally { Marshal.FreeHGlobal(buffer); }
+            return ok;
+        }
+
+        // Clip the window (and its blurred backdrop) to the same pill outline the XAML draws.
+        public static void ClipRounded(Window window, double radiusDip)
+        {
+            IntPtr hwnd = new WindowInteropHelper(window).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            RECT rect;
+            if (!GetWindowRect(hwnd, out rect)) return;
+            int width = rect.Right - rect.Left;
+            int height = rect.Bottom - rect.Top;
+            if (width <= 0 || height <= 0) return;
+            double scale = 1;
+            PresentationSource source = PresentationSource.FromVisual(window);
+            if (source != null && source.CompositionTarget != null)
+                scale = source.CompositionTarget.TransformToDevice.M11;
+            int ellipse = (int)Math.Round(radiusDip * 2.0 * scale);
+            IntPtr region = CreateRoundRectRgn(0, 0, width + 1, height + 1, ellipse, ellipse);
+            if (region != IntPtr.Zero) SetWindowRgn(hwnd, region, false);
+        }
+    }
+
     internal sealed class BubbleController : IDisposable
     {
         // Damped spring: the same integrator the Liquid Glass kit uses for hover, press and pulse.
@@ -141,6 +256,7 @@ namespace CodexTokenMeter
         private DispatcherTimer timer;
         private Task<string> pending;
         private string stateUrl;
+        private bool acrylic;
         private int backendPort;
         private bool expanded;
         private bool disposed;
@@ -239,6 +355,7 @@ namespace CodexTokenMeter
                 if (resource == null) throw new InvalidOperationException("原生气泡界面资源缺失。");
                 Window = (Window)XamlReader.Load(resource);
             }
+            EnableBackdrop();
             Window.Left = SystemParameters.WorkArea.Right - Window.Width - 20;
             Window.Top = SystemParameters.WorkArea.Bottom - Window.Height - 20;
             winW.Set(Window.Width);
@@ -301,6 +418,36 @@ namespace CodexTokenMeter
             client.Timeout = TimeSpan.FromSeconds(3);
             UpdateView(client.GetStringAsync(stateUrl).GetAwaiter().GetResult());
             ConfigureInteractions();
+        }
+
+        // On Windows 11 the bubble switches from a layered window to a DWM acrylic surface:
+        // the desktop behind is genuinely blurred by the compositor, so clear glass stays readable.
+        // Older systems, High Contrast and --check keep the layered translucent window.
+        private void EnableBackdrop()
+        {
+            if (options.Check || !AcrylicBackdrop.Supported()) return;
+            acrylic = true;
+            Window.AllowsTransparency = false;
+            WindowChrome chrome = new WindowChrome();
+            chrome.CaptionHeight = 0;
+            chrome.ResizeBorderThickness = new Thickness(0);
+            chrome.GlassFrameThickness = new Thickness(-1);
+            chrome.UseAeroCaptionButtons = false;
+            chrome.CornerRadius = new CornerRadius(0);
+            WindowChrome.SetWindowChrome(Window, chrome);
+            Window.SourceInitialized += delegate
+            {
+                try { AcrylicBackdrop.Apply(Window, 0x55); }
+                catch { }
+                try { AcrylicBackdrop.ClipRounded(Window, 46); }
+                catch { }
+            };
+            Window.SizeChanged += delegate
+            {
+                if (!acrylic) return;
+                try { AcrylicBackdrop.ClipRounded(Window, 46); }
+                catch { }
+            };
         }
 
         private void UpdateView(string content)
