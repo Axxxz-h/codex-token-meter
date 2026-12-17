@@ -113,6 +113,23 @@ namespace CodexTokenMeter
 
     internal sealed class BubbleController : IDisposable
     {
+        // Damped spring: the same integrator the Liquid Glass kit uses for hover, press and pulse.
+        private sealed class Spring
+        {
+            public double X;
+            public double V;
+            public Spring(double value) { X = value; }
+            public void Set(double value) { X = value; V = 0; }
+            public bool Step(double target, double omega, double zeta, double dt)
+            {
+                double accel = omega * omega * (target - X) - 2.0 * zeta * omega * V;
+                V += accel * dt;
+                X += V * dt;
+                if (Math.Abs(target - X) < 0.004 && Math.Abs(V) < 0.05) { X = target; V = 0; return false; }
+                return true;
+            }
+        }
+
         private readonly Options options;
         private readonly string root;
         private readonly JavaScriptSerializer json = new JavaScriptSerializer();
@@ -127,6 +144,30 @@ namespace CodexTokenMeter
         private bool disposed;
         private Dictionary<string, object> last;
         public Window Window { get; private set; }
+
+        // Optics + motion state (kit constants: HOVER_X 17/0.42, HOVER_Y 12/0.34, PRESS 16/0.6, glow 4.2/0.85).
+        private readonly Spring winW = new Spring(280), winH = new Spring(92);
+        private readonly Spring hoverX = new Spring(0), hoverY = new Spring(0), press = new Spring(0);
+        private readonly Spring presence = new Spring(0), glow = new Spring(0);
+        private readonly Spring chevron = new Spring(0), rim = new Spring(0);
+        private readonly Spring detailsFade = new Spring(0), detailsLift = new Spring(0);
+        private DispatcherTimer motion;
+        private Border shell;
+        private ScaleTransform shellScale;
+        private Border highlightLayer;
+        private Border rimLayer;
+        private Border causticLayer;
+        private RadialGradientBrush highlightBrush;
+        private LinearGradientBrush rimBrush;
+        private RotateTransform rimRotate;
+        private RotateTransform chevronRotate;
+        private TranslateTransform detailsShift;
+        private Ellipse statusDot;
+        private ScaleTransform statusDotScale;
+        private double targetWidth = 280, targetHeight = 92, anchorRight, anchorBottom;
+        private double pointerX = 0.5, pointerY = 0.15, rimTarget, glowX = 0.5, glowY = 0.15;
+        private bool pointerInside, pointerDown, breathing;
+        private string lastOutputRate, lastTotalRate;
 
         public BubbleController(Options settings)
         {
@@ -193,6 +234,11 @@ namespace CodexTokenMeter
             }
             Window.Left = SystemParameters.WorkArea.Right - Window.Width - 20;
             Window.Top = SystemParameters.WorkArea.Bottom - Window.Height - 20;
+            winW.Set(Window.Width);
+            winH.Set(Window.Height);
+            anchorRight = Window.Left + Window.Width;
+            anchorBottom = Window.Top + Window.Height;
+            CacheLayers();
             ApplyAccessibility();
             if (options.ParentProcessId > 0)
             {
@@ -254,8 +300,16 @@ namespace CodexTokenMeter
         {
             last = json.Deserialize<Dictionary<string, object>>(content);
             Dictionary<string, object> source = Value(last, "source") as Dictionary<string, object>;
-            Control<TextBlock>("OutputRate").Text = Rate(Value(last, "averageOutputTokensPerSecond"));
-            Control<TextBlock>("TotalRate").Text = Rate(Value(last, "averageTotalTokensPerSecond"));
+            TextBlock outputRate = Control<TextBlock>("OutputRate");
+            TextBlock totalRate = Control<TextBlock>("TotalRate");
+            string outputText = Rate(Value(last, "averageOutputTokensPerSecond"));
+            string totalText = Rate(Value(last, "averageTotalTokensPerSecond"));
+            outputRate.Text = outputText;
+            totalRate.Text = totalText;
+            if (lastOutputRate != null && lastOutputRate != outputText) PulseAt(outputRate);
+            if (lastTotalRate != null && lastTotalRate != totalText) PulseAt(totalRate);
+            lastOutputRate = outputText;
+            lastTotalRate = totalText;
             Control<TextBlock>("InputCount").Text = Flag(last, "hasUsage")
                 ? Convert.ToDouble(Value(last, "inputTokens")).ToString("N0", CultureInfo.InvariantCulture) : "—";
             Control<TextBlock>("OutputCount").Text = Flag(last, "hasUsage")
@@ -274,6 +328,7 @@ namespace CodexTokenMeter
                 color = "#E5BD7B";
             if (status == "failed") color = "#F19B98";
             Control<Ellipse>("StatusDot").Fill = (Brush)new BrushConverter().ConvertFromString(color);
+            UpdateBreathing(status);
             string thread = Text(last, "threadId");
             string threadLabel = String.IsNullOrEmpty(thread) ? "等待会话元数据" : "会话 " + thread;
             Control<TextBlock>("ThreadLabel").Text = threadLabel;
@@ -300,7 +355,6 @@ namespace CodexTokenMeter
             Window.Resources["TextSecondary"] = SystemColors.WindowTextBrush;
             Window.Resources["Accent"] = SystemColors.WindowTextBrush;
             Window.Resources["Divider"] = SystemColors.WindowTextBrush;
-            Border shell = Control<Border>("Shell");
             shell.Background = SystemColors.WindowBrush;
             shell.BorderBrush = SystemColors.WindowTextBrush;
             shell.Effect = null;
@@ -311,43 +365,193 @@ namespace CodexTokenMeter
             Control<Border>("ChromaticEdge").Visibility = Visibility.Collapsed;
             Control<Border>("CyanFringe").Visibility = Visibility.Collapsed;
             Control<Border>("VioletFringe").Visibility = Visibility.Collapsed;
+            Control<Border>("Caustic").Visibility = Visibility.Collapsed;
+            Control<Border>("InnerShadow").Visibility = Visibility.Collapsed;
+            Control<Border>("RimLight").Visibility = Visibility.Collapsed;
         }
 
-        private void Resize(DependencyProperty property, double value, int milliseconds)
+        private void CacheLayers()
         {
-            double current = (double)Window.GetValue(property);
-            Window.BeginAnimation(property, null);
-            Window.SetValue(property, value);
+            shell = Control<Border>("Shell");
+            shellScale = shell.RenderTransform as ScaleTransform;
+            highlightLayer = Control<Border>("Highlight");
+            highlightBrush = highlightLayer.Background as RadialGradientBrush;
+            rimLayer = Control<Border>("RimLight");
+            rimBrush = rimLayer.BorderBrush as LinearGradientBrush;
+            if (rimBrush != null && !rimBrush.IsFrozen)
+            {
+                rimRotate = new RotateTransform(0, 0.5, 0.5);
+                rimBrush.RelativeTransform = rimRotate;
+            }
+            causticLayer = Control<Border>("Caustic");
+            chevronRotate = Control<TextBlock>("Chevron").RenderTransform as RotateTransform;
+            detailsShift = Control<StackPanel>("Details").RenderTransform as TranslateTransform;
+            statusDot = Control<Ellipse>("StatusDot");
+            statusDotScale = statusDot.RenderTransform as ScaleTransform;
+        }
+
+        private static double Clamp01(double value)
+        {
+            return value < 0 ? 0 : (value > 1 ? 1 : value);
+        }
+
+        private void EnsureMotion()
+        {
             if (!Animate) return;
-            Window.BeginAnimation(property, new DoubleAnimation(current, value,
-                TimeSpan.FromMilliseconds(milliseconds)) {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-                FillBehavior = FillBehavior.Stop
-            });
+            if (motion == null)
+            {
+                motion = new DispatcherTimer(DispatcherPriority.Render);
+                motion.Interval = TimeSpan.FromMilliseconds(16);
+                motion.Tick += delegate { StepMotion(); };
+            }
+            if (!motion.IsEnabled) motion.Start();
+        }
+
+        private bool OverShell
+        {
+            get
+            {
+                return shell.ActualWidth > 0 && pointerX >= 0 && pointerX <= 1 && pointerY >= 0 && pointerY <= 1;
+            }
+        }
+
+        private void StepMotion()
+        {
+            const double dt = 1.0 / 60.0;
+            bool moving = false;
+            moving |= winW.Step(targetWidth, 17, 0.8, dt);
+            moving |= winH.Step(targetHeight, 17, 0.8, dt);
+            ApplyGeometry();
+            bool over = pointerInside && OverShell;
+            moving |= hoverX.Step(over ? 1 : 0, 17, 0.42, dt);
+            moving |= hoverY.Step(over ? 1 : 0, 12, 0.34, dt);
+            moving |= press.Step(pointerDown && over ? 1 : 0, 16, 0.6, dt);
+            moving |= presence.Step(over ? 1 : 0, 11, 1.0, dt);
+            moving |= glow.Step(0, 4.2, 0.85, dt);
+            moving |= chevron.Step(expanded ? 180 : 0, 14, 0.7, dt);
+            moving |= rim.Step(rimTarget, 12, 0.85, dt);
+            moving |= detailsFade.Step(expanded ? 1 : 0, 16, 0.9, dt);
+            moving |= detailsLift.Step(expanded ? 0 : 1, 14, 0.85, dt);
+
+            double sx = hoverX.X + press.X * 0.35;
+            double sy = hoverY.X + press.X * 0.55;
+            if (shellScale != null)
+            {
+                shellScale.ScaleX = 1.0 + 0.018 * sx;
+                shellScale.ScaleY = 1.0 + 0.032 * sy;
+            }
+            if (chevronRotate != null) chevronRotate.Angle = chevron.X;
+            if (rimRotate != null) rimRotate.Angle = rim.X;
+            if (rimLayer != null) rimLayer.Opacity = Clamp01(presence.X) * 0.9;
+            if (causticLayer != null) causticLayer.Opacity = 0.45 + 0.3 * Clamp01(hoverY.X);
+            if (highlightLayer != null)
+            {
+                highlightLayer.Opacity = Clamp01(Math.Max(presence.X * 0.85, glow.X * 0.75));
+                if (highlightBrush != null && !highlightBrush.IsFrozen)
+                {
+                    double cx = glow.X > 0.05 ? glowX : pointerX;
+                    double cy = glow.X > 0.05 ? glowY : pointerY;
+                    highlightBrush.Center = highlightBrush.GradientOrigin = new Point(Clamp01(cx), Clamp01(cy));
+                }
+            }
+            StackPanel details = Control<StackPanel>("Details");
+            details.Opacity = Clamp01(detailsFade.X);
+            if (detailsShift != null) detailsShift.Y = 10.0 * detailsLift.X;
+
+            if (!moving && motion != null) motion.Stop();
+        }
+
+        private void ApplyGeometry()
+        {
+            double w = Math.Max(120.0, winW.X), h = Math.Max(60.0, winH.X);
+            double left = Math.Max(SystemParameters.VirtualScreenLeft, anchorRight - w);
+            double top = Math.Max(SystemParameters.VirtualScreenTop, anchorBottom - h);
+            if (Math.Abs(Window.Width - w) > 0.001) Window.Width = w;
+            if (Math.Abs(Window.Height - h) > 0.001) Window.Height = h;
+            if (Math.Abs(Window.Left - left) > 0.001) Window.Left = left;
+            if (Math.Abs(Window.Top - top) > 0.001) Window.Top = top;
+        }
+
+        // A fresh value makes the glass around it brighten once, then settle (kit "pulse").
+        private void PulseAt(FrameworkElement element)
+        {
+            if (!Animate || shell == null || shell.ActualWidth <= 0 || shell.ActualHeight <= 0) return;
+            Point point = element.TranslatePoint(new Point(element.ActualWidth / 2, element.ActualHeight / 2), shell);
+            glowX = Clamp01(point.X / shell.ActualWidth);
+            glowY = Clamp01(point.Y / shell.ActualHeight);
+            glow.Set(1.15);
+            EnsureMotion();
+        }
+
+        private void UpdateBreathing(string status)
+        {
+            bool running = status == "running" && Animate;
+            if (breathing == running) return;
+            breathing = running;
+            if (statusDot == null) return;
+            statusDot.BeginAnimation(UIElement.OpacityProperty, null);
+            if (statusDotScale != null)
+            {
+                statusDotScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                statusDotScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            }
+            if (!running)
+            {
+                statusDot.Opacity = 1;
+                if (statusDotScale != null) statusDotScale.ScaleX = statusDotScale.ScaleY = 1;
+                return;
+            }
+            DoubleAnimation breathe = new DoubleAnimation(0.55, 1.0, TimeSpan.FromMilliseconds(950))
+            {
+                AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever
+            };
+            DoubleAnimation grow = new DoubleAnimation(1.0, 1.3, TimeSpan.FromMilliseconds(950))
+            {
+                AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever
+            };
+            statusDot.BeginAnimation(UIElement.OpacityProperty, breathe);
+            if (statusDotScale != null)
+            {
+                statusDotScale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+                statusDotScale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+            }
         }
 
         private void ToggleDetails()
         {
-            double oldWidth = Window.Width, oldHeight = Window.Height;
             expanded = !expanded;
+            anchorRight = Window.Left + Window.Width;
+            anchorBottom = Window.Top + Window.Height;
+            targetWidth = expanded ? 312 : 280;
+            targetHeight = expanded ? 286 : 92;
             StackPanel details = Control<StackPanel>("Details");
-            details.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-            details.BeginAnimation(UIElement.OpacityProperty, null);
-            details.Opacity = 1;
-            if (expanded && Animate)
-                details.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1,
-                    TimeSpan.FromMilliseconds(240)) { FillBehavior = FillBehavior.Stop });
             Control<TextBlock>("Chevron").Text = expanded ? "⌃" : "⌄";
             System.Windows.Automation.AutomationProperties.SetName(Control<Grid>("Header"),
                 expanded ? "Token 均速，按空格或回车收起详情" : "Token 均速，按空格或回车展开详情");
-            double width = expanded ? 312 : 280, height = expanded ? 286 : 92;
-            double left = Math.Max(SystemParameters.VirtualScreenLeft, Window.Left + oldWidth - width);
-            double top = Math.Max(SystemParameters.VirtualScreenTop, Window.Top + oldHeight - height);
-            int duration = expanded ? 260 : 200;
-            Resize(Window.WidthProperty, width, duration);
-            Resize(Window.HeightProperty, height, duration);
-            Resize(Window.LeftProperty, left, duration);
-            Resize(Window.TopProperty, top, duration);
+            if (!Animate)
+            {
+                details.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+                details.Opacity = 1;
+                if (detailsShift != null) detailsShift.Y = 0;
+                if (chevronRotate != null) chevronRotate.Angle = expanded ? 180 : 0;
+                winW.Set(targetWidth);
+                winH.Set(targetHeight);
+                ApplyGeometry();
+                return;
+            }
+            if (expanded)
+            {
+                details.Visibility = Visibility.Visible;
+                detailsFade.Set(0);
+                detailsLift.Set(1);
+            }
+            else
+            {
+                details.Visibility = Visibility.Collapsed;
+                detailsFade.Set(0);
+                detailsLift.Set(0);
+            }
+            EnsureMotion();
         }
 
         private void ConfigureInteractions()
@@ -359,19 +563,28 @@ namespace CodexTokenMeter
             exit.Click += delegate { Window.Close(); };
             menu.Items.Add(pin);
             menu.Items.Add(exit);
-            Control<Border>("Shell").ContextMenu = menu;
-            Border highlight = Control<Border>("Highlight");
-            Control<Border>("Shell").MouseEnter += delegate { FadeHighlight(highlight, 1); };
-            Control<Border>("Shell").MouseLeave += delegate { FadeHighlight(highlight, 0); };
-            Control<Border>("Shell").MouseMove += delegate(object sender, MouseEventArgs e)
+            shell.ContextMenu = menu;
+            shell.MouseEnter += delegate { pointerInside = true; EnsureMotion(); };
+            shell.MouseLeave += delegate
             {
-                if (SystemParameters.HighContrast || !SystemParameters.ClientAreaAnimation) return;
-                Point point = e.GetPosition(highlight);
-                RadialGradientBrush brush = highlight.Background as RadialGradientBrush;
-                if (brush != null && highlight.ActualWidth > 0 && highlight.ActualHeight > 0)
-                    brush.Center = brush.GradientOrigin = new Point(point.X / highlight.ActualWidth,
-                        point.Y / highlight.ActualHeight);
+                pointerInside = false;
+                pointerDown = false;
+                pointerX = pointerY = -1;
+                EnsureMotion();
             };
+            shell.MouseMove += delegate(object sender, MouseEventArgs e)
+            {
+                if (!Animate || shell.ActualWidth <= 0 || shell.ActualHeight <= 0) return;
+                Point point = e.GetPosition(shell);
+                pointerX = Clamp01(point.X / shell.ActualWidth);
+                pointerY = Clamp01(point.Y / shell.ActualHeight);
+                double angle = Math.Atan2(point.Y - shell.ActualHeight / 2, point.X - shell.ActualWidth / 2) * 180.0 / Math.PI;
+                if (!pointerInside) { pointerInside = true; rim.Set(angle); }
+                rimTarget = angle;
+                EnsureMotion();
+            };
+            shell.MouseLeftButtonDown += delegate { pointerDown = true; EnsureMotion(); };
+            shell.MouseLeftButtonUp += delegate { pointerDown = false; EnsureMotion(); };
             Control<Grid>("Header").KeyDown += delegate(object sender, KeyEventArgs e)
             {
                 if (e.Key == Key.Space || e.Key == Key.Enter) { ToggleDetails(); e.Handled = true; }
@@ -382,31 +595,23 @@ namespace CodexTokenMeter
                 if (e.ClickCount > 1) return;
                 Control<Grid>("Header").Focus();
                 double right = Window.Left + Window.Width, bottom = Window.Top + Window.Height;
-                foreach (DependencyProperty property in new DependencyProperty[] {
-                    Window.WidthProperty, Window.HeightProperty, Window.LeftProperty, Window.TopProperty })
-                    Window.BeginAnimation(property, null);
-                Window.Width = expanded ? 312 : 280;
-                Window.Height = expanded ? 286 : 92;
-                Window.Left = Math.Max(SystemParameters.VirtualScreenLeft, right - Window.Width);
-                Window.Top = Math.Max(SystemParameters.VirtualScreenTop, bottom - Window.Height);
+                winW.Set(expanded ? 312 : 280);
+                winH.Set(expanded ? 286 : 92);
+                anchorRight = right;
+                anchorBottom = bottom;
+                ApplyGeometry();
                 double left = Window.Left, top = Window.Top;
                 try { Window.DragMove(); } catch (InvalidOperationException) { }
                 if (Math.Abs(Window.Left - left) < 3 && Math.Abs(Window.Top - top) < 3)
                     ToggleDetails();
+                else
+                {
+                    anchorRight = Window.Left + Window.Width;
+                    anchorBottom = Window.Top + Window.Height;
+                }
                 e.Handled = true;
             };
             Window.Closed += delegate { Dispose(); };
-        }
-
-        private void FadeHighlight(Border highlight, double opacity)
-        {
-            double current = highlight.Opacity;
-            highlight.BeginAnimation(UIElement.OpacityProperty, null);
-            highlight.Opacity = opacity;
-            if (Animate) highlight.BeginAnimation(UIElement.OpacityProperty,
-                new DoubleAnimation(current, opacity, TimeSpan.FromMilliseconds(160)) {
-                    FillBehavior = FillBehavior.Stop
-                });
         }
 
         public Dictionary<string, object> Diagnostics()
@@ -481,6 +686,7 @@ namespace CodexTokenMeter
             Control<TextBlock>("DataNote").Text = message;
             Control<Grid>("Header").ToolTip = message;
             Control<Ellipse>("StatusDot").Fill = (Brush)new BrushConverter().ConvertFromString("#E5BD7B");
+            UpdateBreathing(String.Empty);
         }
 
         public void Dispose()
@@ -488,6 +694,7 @@ namespace CodexTokenMeter
             if (disposed) return;
             disposed = true;
             if (timer != null) timer.Stop();
+            if (motion != null) motion.Stop();
             if (client != null) { client.CancelPendingRequests(); client.Dispose(); }
             if (backend != null)
             {

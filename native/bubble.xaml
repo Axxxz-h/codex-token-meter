@@ -14,7 +14,11 @@
       <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
     </Style>
   </Window.Resources>
-  <Border x:Name="Shell" Margin="12" CornerRadius="34" BorderThickness="1">
+  <Border x:Name="Shell" Margin="12" CornerRadius="34" BorderThickness="1"
+          RenderTransformOrigin="0.5,0.5">
+    <Border.RenderTransform>
+      <ScaleTransform x:Name="ShellScale" ScaleX="1" ScaleY="1"/>
+    </Border.RenderTransform>
     <Border.Background>
       <LinearGradientBrush StartPoint="0,0" EndPoint="0.75,1">
         <GradientStop Color="#28FFFFFF" Offset="0"/>
@@ -103,6 +107,28 @@
           </LinearGradientBrush>
         </Border.BorderBrush>
       </Border>
+      <!-- Caustic: warm light that gathers inside the bottom edge toward the lower rim. -->
+      <Border x:Name="Caustic" Margin="1" CornerRadius="32" IsHitTestVisible="False" Opacity="0.6">
+        <Border.Background>
+          <RadialGradientBrush Center="0.5,1.08" GradientOrigin="0.5,1.08" RadiusX="0.62" RadiusY="0.42">
+            <GradientStop Color="#3CFFE0B8" Offset="0"/>
+            <GradientStop Color="#14FFE8CC" Offset="0.45"/>
+            <GradientStop Color="#00FFE8CC" Offset="1"/>
+          </RadialGradientBrush>
+        </Border.Background>
+      </Border>
+      <!-- Inner shadow: thick stroke trick, dark band at the top, bounce light at the bottom. -->
+      <Border x:Name="InnerShadow" Margin="1" CornerRadius="32" BorderThickness="5" IsHitTestVisible="False" Opacity="0.85">
+        <Border.BorderBrush>
+          <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+            <GradientStop Color="#34000000" Offset="0"/>
+            <GradientStop Color="#08000000" Offset="0.34"/>
+            <GradientStop Color="#00000000" Offset="0.62"/>
+            <GradientStop Color="#1AFFFFFF" Offset="0.84"/>
+            <GradientStop Color="#4AFFFFFF" Offset="1"/>
+          </LinearGradientBrush>
+        </Border.BorderBrush>
+      </Border>
       <Border x:Name="Highlight" CornerRadius="33" Opacity="0" IsHitTestVisible="False">
         <Border.Background>
           <RadialGradientBrush Center="0.35,0.05" GradientOrigin="0.35,0.05" RadiusX="0.7" RadiusY="1.0">
@@ -110,6 +136,17 @@
             <GradientStop Color="#00FFFFFF" Offset="1"/>
           </RadialGradientBrush>
         </Border.Background>
+      </Border>
+      <!-- Rim light: a bright arc on the side that faces the pointer. The brush rotates, the shape stays put. -->
+      <Border x:Name="RimLight" CornerRadius="33" BorderThickness="1.4" Opacity="0" IsHitTestVisible="False">
+        <Border.BorderBrush>
+          <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+            <GradientStop Color="#00FFFFFF" Offset="0"/>
+            <GradientStop Color="#10FFFFFF" Offset="0.42"/>
+            <GradientStop Color="#F2FFFFFF" Offset="0.86"/>
+            <GradientStop Color="#96D9FFF2" Offset="1"/>
+          </LinearGradientBrush>
+        </Border.BorderBrush>
       </Border>
       <Border Margin="1" CornerRadius="32" BorderThickness="1" IsHitTestVisible="False">
         <Border.BorderBrush>
@@ -128,7 +165,12 @@
               <ColumnDefinition Width="19"/><ColumnDefinition Width="*"/>
               <ColumnDefinition Width="*"/><ColumnDefinition Width="16"/>
             </Grid.ColumnDefinitions>
-            <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="#A5BDD5" VerticalAlignment="Center"/>
+            <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="#A5BDD5" VerticalAlignment="Center"
+                       RenderTransformOrigin="0.5,0.5">
+              <Ellipse.RenderTransform>
+                <ScaleTransform x:Name="StatusDotScale" ScaleX="1" ScaleY="1"/>
+              </Ellipse.RenderTransform>
+            </Ellipse>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
               <TextBlock Text="输出均速 · t/s" FontSize="9" Foreground="{DynamicResource TextSecondary}"/>
               <TextBlock x:Name="OutputRate" Text="—" FontFamily="Segoe UI" FontSize="23" FontWeight="SemiBold"
@@ -140,9 +182,17 @@
                          Foreground="{DynamicResource Accent}" LineHeight="28" LineStackingStrategy="BlockLineHeight"/>
             </StackPanel>
             <TextBlock x:Name="Chevron" Grid.Column="3" Text="⌄" FontSize="14" FontFamily="Segoe UI Symbol"
-                       Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                       Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                       RenderTransformOrigin="0.5,0.5">
+              <TextBlock.RenderTransform>
+                <RotateTransform x:Name="ChevronRotate" Angle="0"/>
+              </TextBlock.RenderTransform>
+            </TextBlock>
           </Grid>
           <StackPanel x:Name="Details" Visibility="Collapsed" Margin="0,14,0,0">
+            <StackPanel.RenderTransform>
+              <TranslateTransform x:Name="DetailsShift" Y="0"/>
+            </StackPanel.RenderTransform>
             <Border Height="1" Background="{DynamicResource Divider}" Margin="0,0,0,12"/>
             <TextBlock x:Name="TaskStatus" Text="等待任务" FontSize="11"
                        Foreground="{DynamicResource Accent}" Margin="0,0,0,14"/>

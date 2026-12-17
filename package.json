@@ -1,6 +1,6 @@
 {
   "name": "codex-token-meter",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "description": "Local Codex task token throughput dashboard",
@@ -12,6 +12,6 @@
     "bubble": "node scripts/launch-bubble.mjs",
     "package": "node scripts/package-plugin.mjs",
     "test": "node --test test/*.test.mjs",
-    "check": "node --check src/cli.mjs && node --check test/autostart.test.mjs && node --check src/server.mjs && node --check public/app.js && node --check scripts/launch-bubble.mjs && node --check scripts/package-plugin.mjs && node --check mcp/autostart.mjs && node --check mcp/shared-bubble.mjs && node --check mcp/bubble-broker.mjs"
+    "check": "node --check src/cli.mjs && node --check test/autostart.test.mjs && node --check src/server.mjs && node --check public/app.js && node --check public/glass.js && node --check scripts/launch-bubble.mjs && node --check scripts/package-plugin.mjs && node --check mcp/autostart.mjs && node --check mcp/shared-bubble.mjs && node --check mcp/bubble-broker.mjs"
   }
 }

@@ -9,40 +9,46 @@
   <script src="/app.js" type="module"></script>
 </head>
 <body>
+  <canvas id="glass" class="glass-stage" aria-hidden="true"></canvas>
   <main class="dashboard">
-    <header class="topbar">
+    <header class="topbar" data-glass="pill">
       <div class="brand"><span class="mark" aria-hidden="true">▥</span><span>TOKEN METER</span></div>
-      <span class="local-badge">仅本机 · 只读</span>
+      <div class="topbar-meta">
+        <span id="status" class="status" role="status">正在连接</span>
+        <span class="local-badge">仅本机 · 只读</span>
+      </div>
     </header>
     <section class="heading">
-      <div><p class="eyebrow">CODEX / 当前任务</p><h1>看见任务的节奏。</h1></div>
-      <span id="status" class="status" role="status">正在连接</span>
+      <div>
+        <p class="eyebrow">CODEX / 当前任务</p>
+        <h1>看见任务的节奏。</h1>
+      </div>
     </section>
     <p id="connection" class="connection" role="status">正在连接本地用量服务…</p>
     <section class="metrics" aria-label="任务速率">
-      <article class="metric-card primary">
+      <article class="metric-card primary" data-glass="card">
         <div class="card-top"><h2>输入＋输出</h2><span class="tag">任务平均</span></div>
         <div class="value-row"><strong id="total-rate">—</strong><span>tokens/s</span></div>
         <p>已记录的任务总用量 ÷ 任务运行时间</p>
       </article>
-      <article class="metric-card">
+      <article class="metric-card" data-glass="card">
         <div class="card-top"><h2>输出</h2><span class="tag">任务平均</span></div>
         <div class="value-row"><strong id="output-average">—</strong><span>tokens/s</span></div>
         <p>已记录的输出用量 ÷ 任务运行时间</p>
       </article>
     </section>
-    <section class="stream-note" aria-label="数据采样说明">
+    <section class="stream-note" data-glass="card" aria-label="数据采样说明">
       <span class="pulse" aria-hidden="true"></span>
       <div><strong>逐 token 生成速率：<span id="live-rate">暂无实时计数</span></strong>
       <p>本地日志按请求阶段写入用量，并非逐 token 上报。页面每秒刷新，数值只使用已记录的真实用量。</p></div>
     </section>
-    <section class="counts" aria-label="任务累计用量">
+    <section class="counts" data-glass="card" aria-label="任务累计用量">
       <div><span>输入 TOKEN</span><strong id="input-count">—</strong></div>
       <div><span>输出 TOKEN</span><strong id="output-count">—</strong></div>
       <div><span>缓存输入</span><strong id="cache-count">—</strong></div>
       <div><span>任务时长</span><strong id="elapsed">—</strong></div>
     </section>
-    <section class="details" aria-label="数据来源">
+    <section class="details" data-glass="card" aria-label="数据来源">
       <div class="details-heading"><h2>数据来源</h2><span id="freshness" class="freshness">等待用量</span></div>
       <dl>
         <div><dt>会话</dt><dd id="thread">等待选择</dd></div>
@@ -54,7 +60,7 @@
       <p id="reasoning-note" class="source-note"></p>
       <p id="warning" class="warning" role="status" hidden></p>
     </section>
-    <footer><span>Codex Token Meter <span class="version">0.1 · 原型</span></span><span>本地快照 · 每秒刷新</span></footer>
+    <footer><span>Codex Token Meter <span class="version">0.7 · Liquid Glass</span></span><span>本地快照 · 每秒刷新</span></footer>
   </main>
 </body>
 </html>
