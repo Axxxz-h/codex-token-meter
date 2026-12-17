@@ -437,7 +437,7 @@ namespace CodexTokenMeter
             WindowChrome.SetWindowChrome(Window, chrome);
             Window.SourceInitialized += delegate
             {
-                try { AcrylicBackdrop.Apply(Window, 0x55); }
+                try { AcrylicBackdrop.Apply(Window, 0x38); }
                 catch { }
                 try { AcrylicBackdrop.ClipRounded(Window, 46); }
                 catch { }

@@ -4,7 +4,7 @@
       "command": "node",
       "args": [
         "-e",
-        "const p=require('node:path'),o=require('node:os'),u=require('node:url');import(u.pathToFileURL(p.join(process.env.CODEX_HOME||p.join(o.homedir(),'.codex'),'plugins','cache','codex-token-meter-marketplace','codex-token-meter','0.7.2','mcp','autostart.mjs')).href).catch(e=>{console.error(e.message);process.exitCode=1})"
+        "const p=require('node:path'),o=require('node:os'),u=require('node:url');import(u.pathToFileURL(p.join(process.env.CODEX_HOME||p.join(o.homedir(),'.codex'),'plugins','cache','codex-token-meter-marketplace','codex-token-meter','0.7.3','mcp','autostart.mjs')).href).catch(e=>{console.error(e.message);process.exitCode=1})"
       ],
       "env_vars": [
         "CODEX_THREAD_ID",

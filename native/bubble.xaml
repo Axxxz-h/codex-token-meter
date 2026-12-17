@@ -6,9 +6,9 @@
         FontFamily="Microsoft YaHei UI" Foreground="{DynamicResource TextPrimary}"
         UseLayoutRounding="True" SnapsToDevicePixels="True">
   <Window.Resources>
-    <SolidColorBrush x:Key="TextPrimary" Color="#161616"/>
-    <SolidColorBrush x:Key="TextSecondary" Color="#3C3C3C"/>
-    <SolidColorBrush x:Key="Accent" Color="#161616"/>
+    <SolidColorBrush x:Key="TextPrimary" Color="#0D0D0D"/>
+    <SolidColorBrush x:Key="TextSecondary" Color="#333333"/>
+    <SolidColorBrush x:Key="Accent" Color="#0D0D0D"/>
     <SolidColorBrush x:Key="Divider" Color="#2B202020"/>
     <Style TargetType="TextBlock">
       <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
@@ -17,10 +17,10 @@
   <Grid>
     <!-- Halo: stacked translucent white rings fake a soft outer glow without a bitmap blur effect. -->
     <Grid x:Name="Halo" IsHitTestVisible="False">
-      <Border Margin="1.5" CornerRadius="44" Background="#0AFFFFFF"/>
-      <Border Margin="3.5" CornerRadius="42" Background="#12FFFFFF"/>
-      <Border Margin="5.5" CornerRadius="40" Background="#1AFFFFFF"/>
-      <Border Margin="8" CornerRadius="37" Background="#24FFFFFF"/>
+      <Border Margin="1.5" CornerRadius="44" Background="#06FFFFFF"/>
+      <Border Margin="3.5" CornerRadius="42" Background="#0AFFFFFF"/>
+      <Border Margin="5.5" CornerRadius="40" Background="#10FFFFFF"/>
+      <Border Margin="8" CornerRadius="37" Background="#18FFFFFF"/>
     </Grid>
     <Border x:Name="Shell" Margin="12" CornerRadius="34" BorderThickness="1"
             RenderTransformOrigin="0.5,0.5">
@@ -29,11 +29,11 @@
       </Border.RenderTransform>
       <Border.Background>
         <LinearGradientBrush StartPoint="0,0.05" EndPoint="1,1">
-          <GradientStop Color="#44FFFFFF" Offset="0"/>
-          <GradientStop Color="#20FFFFFF" Offset="0.28"/>
-          <GradientStop Color="#0EFFFFFF" Offset="0.52"/>
-          <GradientStop Color="#1AFFFFFF" Offset="0.72"/>
-          <GradientStop Color="#2EFFFFFF" Offset="1"/>
+          <GradientStop Color="#2EFFFFFF" Offset="0"/>
+          <GradientStop Color="#16FFFFFF" Offset="0.28"/>
+          <GradientStop Color="#08FFFFFF" Offset="0.52"/>
+          <GradientStop Color="#0EFFFFFF" Offset="0.72"/>
+          <GradientStop Color="#1EFFFFFF" Offset="1"/>
         </LinearGradientBrush>
       </Border.Background>
       <Border.BorderBrush>
@@ -51,9 +51,9 @@
         <Border x:Name="ReadabilityLayer" Margin="4" CornerRadius="29" IsHitTestVisible="False">
           <Border.Background>
             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-              <GradientStop Color="#99FFFFFF" Offset="0"/>
-              <GradientStop Color="#8AFFFFFF" Offset="0.5"/>
-              <GradientStop Color="#96FFFFFF" Offset="1"/>
+              <GradientStop Color="#55FFFFFF" Offset="0"/>
+              <GradientStop Color="#47FFFFFF" Offset="0.5"/>
+              <GradientStop Color="#50FFFFFF" Offset="1"/>
             </LinearGradientBrush>
           </Border.Background>
         </Border>
@@ -71,14 +71,14 @@
         <Border x:Name="BloomLayer" Margin="1" CornerRadius="32" IsHitTestVisible="False">
           <Border.Background>
             <RadialGradientBrush Center="0.9,1.14" GradientOrigin="0.9,1.14" RadiusX="0.8" RadiusY="0.85">
-              <GradientStop Color="#38FFFFFF" Offset="0"/>
-              <GradientStop Color="#14FFFFFF" Offset="0.45"/>
+              <GradientStop Color="#2CFFFFFF" Offset="0"/>
+              <GradientStop Color="#10FFFFFF" Offset="0.45"/>
               <GradientStop Color="#00FFFFFF" Offset="1"/>
             </RadialGradientBrush>
           </Border.Background>
         </Border>
         <!-- Caustic: soft light that gathers inside the bottom edge toward the lower rim. -->
-        <Border x:Name="Caustic" Margin="1" CornerRadius="32" IsHitTestVisible="False" Opacity="0.55">
+        <Border x:Name="Caustic" Margin="1" CornerRadius="32" IsHitTestVisible="False" Opacity="0.5">
           <Border.Background>
             <RadialGradientBrush Center="0.42,1.08" GradientOrigin="0.42,1.08" RadiusX="0.6" RadiusY="0.42">
               <GradientStop Color="#70FFFFFF" Offset="0"/>
