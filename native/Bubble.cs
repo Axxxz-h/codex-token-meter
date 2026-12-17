@@ -263,8 +263,8 @@ namespace CodexTokenMeter
         private Dictionary<string, object> last;
         public Window Window { get; private set; }
 
-        // Optics + motion state. Frequencies are raised above the reference kit (hover 17, press 16, glow 4.2)
-        // so the layered WPF window reacts within ~100 ms instead of visibly easing for half a second.
+        // Optics + motion state. Frequencies sit between the reference kit (hover 17, press 16, glow 4.2)
+        // and the snappier values 0.7.1 briefly used: each change eases in and settles, never cutting hard.
         private readonly Spring winW = new Spring(280), winH = new Spring(92);
         private readonly Spring hoverX = new Spring(0), hoverY = new Spring(0), press = new Spring(0);
         private readonly Spring presence = new Spring(0), glow = new Spring(0), bump = new Spring(0);
@@ -272,7 +272,6 @@ namespace CodexTokenMeter
         private readonly Spring detailsFade = new Spring(0), detailsLift = new Spring(0);
         private bool motionHooked;
         private TimeSpan lastRender = TimeSpan.MinValue;
-        private Grid haloLayer;
         private Border shell;
         private Border sheenLayer;
         private ScaleTransform shellScale;
@@ -522,12 +521,10 @@ namespace CodexTokenMeter
             Control<Border>("Caustic").Visibility = Visibility.Collapsed;
             Control<Border>("InnerShadow").Visibility = Visibility.Collapsed;
             Control<Border>("RimLight").Visibility = Visibility.Collapsed;
-            haloLayer.Visibility = Visibility.Collapsed;
         }
 
         private void CacheLayers()
         {
-            haloLayer = Control<Grid>("Halo");
             shell = Control<Border>("Shell");
             shellScale = shell.RenderTransform as ScaleTransform;
             sheenLayer = Control<Border>("SheenLayer");
@@ -596,20 +593,20 @@ namespace CodexTokenMeter
         private bool StepMotion(double dt)
         {
             bool moving = false;
-            moving |= winW.Step(targetWidth, 26, 0.9, dt);
-            moving |= winH.Step(targetHeight, 26, 0.9, dt);
+            moving |= winW.Step(targetWidth, 19, 0.92, dt);
+            moving |= winH.Step(targetHeight, 19, 0.92, dt);
             if (moving) ApplyGeometry();
             bool over = pointerInside && OverShell;
-            moving |= hoverX.Step(over ? 1 : 0, 28, 0.55, dt);
-            moving |= hoverY.Step(over ? 1 : 0, 20, 0.5, dt);
-            moving |= press.Step(pointerDown && over ? 1 : 0, 32, 0.72, dt);
-            moving |= presence.Step(over ? 1 : 0, 20, 0.9, dt);
-            moving |= glow.Step(0, 6.5, 0.72, dt);
-            moving |= bump.Step(0, 8.5, 0.6, dt);
-            moving |= chevron.Step(expanded ? 180 : 0, 26, 0.8, dt);
-            moving |= rim.Step(rimTarget, 24, 0.85, dt);
-            moving |= detailsFade.Step(expanded ? 1 : 0, 26, 0.95, dt);
-            moving |= detailsLift.Step(expanded ? 0 : 1, 22, 0.9, dt);
+            moving |= hoverX.Step(over ? 1 : 0, 18, 0.72, dt);
+            moving |= hoverY.Step(over ? 1 : 0, 15, 0.7, dt);
+            moving |= press.Step(pointerDown && over ? 1 : 0, 24, 0.8, dt);
+            moving |= presence.Step(over ? 1 : 0, 15, 0.9, dt);
+            moving |= glow.Step(0, 7.5, 0.75, dt);
+            moving |= bump.Step(0, 9.0, 0.6, dt);
+            moving |= chevron.Step(expanded ? 180 : 0, 18, 0.85, dt);
+            moving |= rim.Step(rimTarget, 17, 0.85, dt);
+            moving |= detailsFade.Step(expanded ? 1 : 0, 19, 0.95, dt);
+            moving |= detailsLift.Step(expanded ? 0 : 1, 17, 0.9, dt);
 
             double hy = Clamp01(hoverY.X);
             double sx = hoverX.X + press.X * 0.3;
@@ -622,7 +619,6 @@ namespace CodexTokenMeter
             if (chevronRotate != null) chevronRotate.Angle = chevron.X;
             if (rimRotate != null) rimRotate.Angle = rim.X;
             if (rimLayer != null) rimLayer.Opacity = 0.35 + 0.6 * Clamp01(presence.X);
-            if (haloLayer != null) haloLayer.Opacity = 0.62 + 0.38 * hy;
             if (sheenLayer != null) sheenLayer.Opacity = 0.7 + 0.3 * hy;
             if (causticLayer != null) causticLayer.Opacity = 0.55 + 0.4 * hy;
             if (highlightLayer != null)
@@ -660,15 +656,19 @@ namespace CodexTokenMeter
         }
 
         // A fresh value makes the glass around it brighten once and nudges the number itself.
+        // Both springs start at rest and are kicked by velocity, so the highlight and the bump
+        // ease in over ~0.1 s and decay smoothly instead of popping on at full strength.
         private void PulseAt(FrameworkElement element)
         {
             if (!Animate || shell == null || shell.ActualWidth <= 0 || shell.ActualHeight <= 0) return;
             Point point = element.TranslatePoint(new Point(element.ActualWidth / 2, element.ActualHeight / 2), shell);
             glowX = Clamp01(point.X / shell.ActualWidth);
             glowY = Clamp01(point.Y / shell.ActualHeight);
-            glow.Set(1.15);
+            glow.Set(0);
+            glow.V = 16.0;
             pulseScale = element.RenderTransform as ScaleTransform;
-            bump.Set(1.0);
+            bump.Set(0);
+            bump.V = 9.9;
             EnsureMotion();
         }
 
