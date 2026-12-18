@@ -15,219 +15,81 @@
     </Style>
   </Window.Resources>
   <Grid>
-    <Border x:Name="Shell" Margin="12" CornerRadius="34" BorderThickness="1"
+    <!-- One plain pane of glass: a single uniform translucent fill, no gradient, no stroke, no glow. -->
+    <Border x:Name="Shell" Margin="12" CornerRadius="34" Background="#1AFFFFFF"
             RenderTransformOrigin="0.5,0.5">
       <Border.RenderTransform>
         <ScaleTransform x:Name="ShellScale" ScaleX="1" ScaleY="1"/>
       </Border.RenderTransform>
-      <Border.Background>
-        <LinearGradientBrush StartPoint="0,0.05" EndPoint="1,1">
-          <GradientStop Color="#2EFFFFFF" Offset="0"/>
-          <GradientStop Color="#16FFFFFF" Offset="0.28"/>
-          <GradientStop Color="#08FFFFFF" Offset="0.52"/>
-          <GradientStop Color="#0EFFFFFF" Offset="0.72"/>
-          <GradientStop Color="#1EFFFFFF" Offset="1"/>
-        </LinearGradientBrush>
-      </Border.Background>
-      <Border.BorderBrush>
-        <LinearGradientBrush StartPoint="0,0" EndPoint="0.85,1">
-          <GradientStop Color="#FFFFFFFF" Offset="0"/>
-          <GradientStop Color="#B8FFFFFF" Offset="0.18"/>
-          <GradientStop Color="#3DFFFFFF" Offset="0.44"/>
-          <GradientStop Color="#26FFFFFF" Offset="0.60"/>
-          <GradientStop Color="#78FFFFFF" Offset="0.80"/>
-          <GradientStop Color="#F2FFFFFF" Offset="1"/>
-        </LinearGradientBrush>
-      </Border.BorderBrush>
-      <Grid>
-        <!-- Neutral white reading layer behind the small type; no BlurEffect so frames stay cheap to render. -->
-        <Border x:Name="ReadabilityLayer" Margin="4" CornerRadius="29" IsHitTestVisible="False">
-          <Border.Background>
-            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-              <GradientStop Color="#55FFFFFF" Offset="0"/>
-              <GradientStop Color="#47FFFFFF" Offset="0.5"/>
-              <GradientStop Color="#50FFFFFF" Offset="1"/>
-            </LinearGradientBrush>
-          </Border.Background>
-        </Border>
-        <Border x:Name="SheenLayer" CornerRadius="33" IsHitTestVisible="False">
-          <Border.Background>
-            <LinearGradientBrush StartPoint="0,0" EndPoint="0.18,1">
-              <GradientStop Color="#42FFFFFF" Offset="0"/>
-              <GradientStop Color="#12FFFFFF" Offset="0.34"/>
-              <GradientStop Color="#00FFFFFF" Offset="0.52"/>
-              <GradientStop Color="#0AFFFFFF" Offset="0.76"/>
-              <GradientStop Color="#1EFFFFFF" Offset="1"/>
-            </LinearGradientBrush>
-          </Border.Background>
-        </Border>
-        <Border x:Name="BloomLayer" Margin="1" CornerRadius="32" IsHitTestVisible="False">
-          <Border.Background>
-            <RadialGradientBrush Center="0.9,1.14" GradientOrigin="0.9,1.14" RadiusX="0.8" RadiusY="0.85">
-              <GradientStop Color="#2CFFFFFF" Offset="0"/>
-              <GradientStop Color="#10FFFFFF" Offset="0.45"/>
-              <GradientStop Color="#00FFFFFF" Offset="1"/>
-            </RadialGradientBrush>
-          </Border.Background>
-        </Border>
-        <!-- Caustic: soft light that gathers inside the bottom edge toward the lower rim. -->
-        <Border x:Name="Caustic" Margin="1" CornerRadius="32" IsHitTestVisible="False" Opacity="0.5">
-          <Border.Background>
-            <RadialGradientBrush Center="0.42,1.08" GradientOrigin="0.42,1.08" RadiusX="0.6" RadiusY="0.42">
-              <GradientStop Color="#70FFFFFF" Offset="0"/>
-              <GradientStop Color="#26FFFFFF" Offset="0.5"/>
-              <GradientStop Color="#00FFFFFF" Offset="1"/>
-            </RadialGradientBrush>
-          </Border.Background>
-        </Border>
-        <!-- Inner shadow: thick stroke trick, dark band at the top, bounce light at the bottom. -->
-        <Border x:Name="InnerShadow" Margin="1" CornerRadius="32" BorderThickness="5" IsHitTestVisible="False" Opacity="0.9">
-          <Border.BorderBrush>
-            <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
-              <GradientStop Color="#3E000000" Offset="0"/>
-              <GradientStop Color="#0F000000" Offset="0.3"/>
-              <GradientStop Color="#00000000" Offset="0.6"/>
-              <GradientStop Color="#24FFFFFF" Offset="0.84"/>
-              <GradientStop Color="#66FFFFFF" Offset="1"/>
-            </LinearGradientBrush>
-          </Border.BorderBrush>
-        </Border>
-        <Border x:Name="ChromaticEdge" Margin="0.55,0,0,0" CornerRadius="33" BorderThickness="1"
-                Opacity="0.5" IsHitTestVisible="False">
-          <Border.BorderBrush>
-            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-              <GradientStop Color="#7AC5F7FF" Offset="0"/>
-              <GradientStop Color="#30E4DAFF" Offset="0.24"/>
-              <GradientStop Color="#00FFFFFF" Offset="0.50"/>
-              <GradientStop Color="#46EEE4FF" Offset="0.77"/>
-              <GradientStop Color="#70D5FFFA" Offset="1"/>
-            </LinearGradientBrush>
-          </Border.BorderBrush>
-        </Border>
-        <Border x:Name="CyanFringe" Margin="-0.45,0.35,0,0" CornerRadius="33" BorderThickness="0.8"
-                Opacity="0.3" IsHitTestVisible="False">
-          <Border.BorderBrush>
-            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-              <GradientStop Color="#80C7F8FF" Offset="0"/>
-              <GradientStop Color="#009AFFFF" Offset="0.28"/>
-              <GradientStop Color="#00FFFFFF" Offset="0.58"/>
-              <GradientStop Color="#00FFFFFF" Offset="0.72"/>
-              <GradientStop Color="#70CEFFFF" Offset="1"/>
-            </LinearGradientBrush>
-          </Border.BorderBrush>
-        </Border>
-        <Border x:Name="VioletFringe" Margin="0.25,-0.35,0,0" CornerRadius="33" BorderThickness="0.8"
-                Opacity="0.24" IsHitTestVisible="False">
-          <Border.BorderBrush>
-            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-              <GradientStop Color="#00FFFFFF" Offset="0"/>
-              <GradientStop Color="#00FFFFFF" Offset="0.30"/>
-              <GradientStop Color="#00FFFFFF" Offset="0.55"/>
-              <GradientStop Color="#78FFE4F1" Offset="0.76"/>
-              <GradientStop Color="#00FFFFFF" Offset="1"/>
-            </LinearGradientBrush>
-          </Border.BorderBrush>
-        </Border>
-        <!-- Rim light: a bright arc on the side that faces the pointer. The brush rotates, the shape stays put. -->
-        <Border x:Name="RimLight" CornerRadius="33" BorderThickness="1.6" Opacity="0.35" IsHitTestVisible="False">
-          <Border.BorderBrush>
-            <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
-              <GradientStop Color="#00FFFFFF" Offset="0"/>
-              <GradientStop Color="#24FFFFFF" Offset="0.4"/>
-              <GradientStop Color="#F5FFFFFF" Offset="0.86"/>
-              <GradientStop Color="#C4FFFFFF" Offset="1"/>
-            </LinearGradientBrush>
-          </Border.BorderBrush>
-        </Border>
-        <!-- Pool of light following the pointer (and the pulse around a number that just changed). -->
-        <Border x:Name="Highlight" CornerRadius="33" Opacity="0" IsHitTestVisible="False">
-          <Border.Background>
-            <RadialGradientBrush Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="0.62" RadiusY="0.9">
-              <GradientStop Color="#70FFFFFF" Offset="0"/>
-              <GradientStop Color="#24FFFFFF" Offset="0.42"/>
-              <GradientStop Color="#00FFFFFF" Offset="1"/>
-            </RadialGradientBrush>
-          </Border.Background>
-        </Border>
-        <Border Margin="1" CornerRadius="32" BorderThickness="1" IsHitTestVisible="False">
-          <Border.BorderBrush>
-            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-              <GradientStop Color="#0FFFFFFF" Offset="0"/>
-              <GradientStop Color="#00FFFFFF" Offset="0.6"/>
-              <GradientStop Color="#3DFFFFFF" Offset="1"/>
-            </LinearGradientBrush>
-          </Border.BorderBrush>
-        </Border>
-        <Grid Margin="14,11" ClipToBounds="True">
-          <StackPanel x:Name="Content">
-            <Grid x:Name="Header" Height="44" Cursor="Hand" Background="Transparent"
-                  Focusable="True" AutomationProperties.Name="Token 均速，按空格或回车展开详情">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="19"/><ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="*"/><ColumnDefinition Width="16"/>
-              </Grid.ColumnDefinitions>
-              <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="#A5BDD5" VerticalAlignment="Center"
-                       RenderTransformOrigin="0.5,0.5">
-                <Ellipse.RenderTransform>
-                  <ScaleTransform x:Name="StatusDotScale" ScaleX="1" ScaleY="1"/>
-                </Ellipse.RenderTransform>
-              </Ellipse>
-              <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                <TextBlock Text="输出均速 · t/s" FontSize="9" Foreground="{DynamicResource TextSecondary}"/>
-                <TextBlock x:Name="OutputRate" Text="—" FontFamily="Segoe UI" FontSize="23" FontWeight="SemiBold"
-                           LineHeight="28" LineStackingStrategy="BlockLineHeight" RenderTransformOrigin="0,0.62">
-                  <TextBlock.RenderTransform>
-                    <ScaleTransform ScaleX="1" ScaleY="1"/>
-                  </TextBlock.RenderTransform>
-                </TextBlock>
-              </StackPanel>
-              <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="5,0,0,0">
-                <TextBlock Text="总均速 · t/s" FontSize="9" Foreground="{DynamicResource TextSecondary}"/>
-                <TextBlock x:Name="TotalRate" Text="—" FontFamily="Segoe UI" FontSize="23" FontWeight="SemiBold"
-                           Foreground="{DynamicResource Accent}" LineHeight="28" LineStackingStrategy="BlockLineHeight"
-                           RenderTransformOrigin="0,0.62">
-                  <TextBlock.RenderTransform>
-                    <ScaleTransform ScaleX="1" ScaleY="1"/>
-                  </TextBlock.RenderTransform>
-                </TextBlock>
-              </StackPanel>
-              <TextBlock x:Name="Chevron" Grid.Column="3" Text="⌄" FontSize="14" FontFamily="Segoe UI Symbol"
-                         Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center"
-                         RenderTransformOrigin="0.5,0.5">
+      <Grid Margin="14,11" ClipToBounds="True">
+        <StackPanel x:Name="Content">
+          <Grid x:Name="Header" Height="44" Cursor="Hand" Background="Transparent"
+                Focusable="True" AutomationProperties.Name="Token 均速，按空格或回车展开详情">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="19"/><ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="*"/><ColumnDefinition Width="16"/>
+            </Grid.ColumnDefinitions>
+            <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="#A5BDD5" VerticalAlignment="Center"
+                     RenderTransformOrigin="0.5,0.5">
+              <Ellipse.RenderTransform>
+                <ScaleTransform x:Name="StatusDotScale" ScaleX="1" ScaleY="1"/>
+              </Ellipse.RenderTransform>
+            </Ellipse>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Text="输出均速 · t/s" FontSize="9" Foreground="{DynamicResource TextSecondary}"/>
+              <TextBlock x:Name="OutputRate" Text="—" FontFamily="Segoe UI" FontSize="23" FontWeight="SemiBold"
+                         LineHeight="28" LineStackingStrategy="BlockLineHeight" RenderTransformOrigin="0,0.62">
                 <TextBlock.RenderTransform>
-                  <RotateTransform x:Name="ChevronRotate" Angle="0"/>
+                  <ScaleTransform ScaleX="1" ScaleY="1"/>
                 </TextBlock.RenderTransform>
               </TextBlock>
-            </Grid>
-            <StackPanel x:Name="Details" Visibility="Collapsed" Margin="0,14,0,0">
-              <StackPanel.RenderTransform>
-                <TranslateTransform x:Name="DetailsShift" Y="0"/>
-              </StackPanel.RenderTransform>
-              <Border Height="1" Background="{DynamicResource Divider}" Margin="0,0,0,12"/>
-              <TextBlock x:Name="TaskStatus" Text="等待任务" FontSize="11"
-                         Foreground="{DynamicResource Accent}" Margin="0,0,0,14"/>
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                <StackPanel>
-                  <TextBlock Text="输入 token" FontSize="9" Foreground="{DynamicResource TextSecondary}"/>
-                  <Viewbox Height="26" Margin="0,3,0,0" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock x:Name="InputCount" Text="—" FontFamily="Segoe UI" FontSize="17" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/></Viewbox>
-                </StackPanel>
-                <StackPanel Grid.Column="1">
-                  <TextBlock Text="输出 token" FontSize="9" Foreground="{DynamicResource TextSecondary}"/>
-                  <Viewbox Height="26" Margin="0,3,0,0" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock x:Name="OutputCount" Text="—" FontFamily="Segoe UI" FontSize="17" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/></Viewbox>
-                </StackPanel>
-                <StackPanel Grid.Column="2">
-                  <TextBlock Text="任务时长" FontSize="9" Foreground="{DynamicResource TextSecondary}"/>
-                  <Viewbox Height="26" Margin="0,3,0,0" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock x:Name="Elapsed" Text="—" FontFamily="Segoe UI" FontSize="17" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/></Viewbox>
-                </StackPanel>
-              </Grid>
-              <TextBlock x:Name="ThreadLabel" FontSize="9" Foreground="{DynamicResource TextSecondary}"
-                         Margin="0,14,0,0" TextTrimming="CharacterEllipsis"/>
-              <TextBlock x:Name="DataNote" FontSize="10" Foreground="{DynamicResource TextSecondary}"
-                         Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="16" Text="请求快照 · 逐 token 计数暂无数据"/>
             </StackPanel>
+            <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="5,0,0,0">
+              <TextBlock Text="总均速 · t/s" FontSize="9" Foreground="{DynamicResource TextSecondary}"/>
+              <TextBlock x:Name="TotalRate" Text="—" FontFamily="Segoe UI" FontSize="23" FontWeight="SemiBold"
+                         Foreground="{DynamicResource Accent}" LineHeight="28" LineStackingStrategy="BlockLineHeight"
+                         RenderTransformOrigin="0,0.62">
+                <TextBlock.RenderTransform>
+                  <ScaleTransform ScaleX="1" ScaleY="1"/>
+                </TextBlock.RenderTransform>
+              </TextBlock>
+            </StackPanel>
+            <TextBlock x:Name="Chevron" Grid.Column="3" Text="⌄" FontSize="14" FontFamily="Segoe UI Symbol"
+                       Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                       RenderTransformOrigin="0.5,0.5">
+              <TextBlock.RenderTransform>
+                <RotateTransform x:Name="ChevronRotate" Angle="0"/>
+              </TextBlock.RenderTransform>
+            </TextBlock>
+          </Grid>
+          <StackPanel x:Name="Details" Visibility="Collapsed" Margin="0,14,0,0">
+            <StackPanel.RenderTransform>
+              <TranslateTransform x:Name="DetailsShift" Y="0"/>
+            </StackPanel.RenderTransform>
+            <Border Height="1" Background="{DynamicResource Divider}" Margin="0,0,0,12"/>
+            <TextBlock x:Name="TaskStatus" Text="等待任务" FontSize="11"
+                       Foreground="{DynamicResource Accent}" Margin="0,0,0,14"/>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <StackPanel>
+                <TextBlock Text="输入 token" FontSize="9" Foreground="{DynamicResource TextSecondary}"/>
+                <Viewbox Height="26" Margin="0,3,0,0" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock x:Name="InputCount" Text="—" FontFamily="Segoe UI" FontSize="17" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/></Viewbox>
+              </StackPanel>
+              <StackPanel Grid.Column="1">
+                <TextBlock Text="输出 token" FontSize="9" Foreground="{DynamicResource TextSecondary}"/>
+                <Viewbox Height="26" Margin="0,3,0,0" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock x:Name="OutputCount" Text="—" FontFamily="Segoe UI" FontSize="17" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/></Viewbox>
+              </StackPanel>
+              <StackPanel Grid.Column="2">
+                <TextBlock Text="任务时长" FontSize="9" Foreground="{DynamicResource TextSecondary}"/>
+                <Viewbox Height="26" Margin="0,3,0,0" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left"><TextBlock x:Name="Elapsed" Text="—" FontFamily="Segoe UI" FontSize="17" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/></Viewbox>
+              </StackPanel>
+            </Grid>
+            <TextBlock x:Name="ThreadLabel" FontSize="9" Foreground="{DynamicResource TextSecondary}"
+                       Margin="0,14,0,0" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="DataNote" FontSize="10" Foreground="{DynamicResource TextSecondary}"
+                       Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="16" Text="请求快照 · 逐 token 计数暂无数据"/>
           </StackPanel>
-        </Grid>
+        </StackPanel>
       </Grid>
     </Border>
   </Grid>

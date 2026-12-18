@@ -5,7 +5,6 @@ using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
@@ -15,11 +14,9 @@ using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Shell;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using IOPath = System.IO.Path;
@@ -114,118 +111,6 @@ namespace CodexTokenMeter
         }
     }
 
-    // Windows 11 acrylic backdrop: DWM blurs the desktop behind the window and tints it white,
-    // so the bubble is real see-through glass without the app ever reading screen pixels.
-    internal static class AcrylicBackdrop
-    {
-        [StructLayout(LayoutKind.Sequential)]
-        private struct AccentPolicy
-        {
-            public int AccentState;
-            public int AccentFlags;
-            public int GradientColor;
-            public int AnimationId;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct CompositionData
-        {
-            public int Attribute;
-            public IntPtr Data;
-            public int SizeOfData;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct RECT
-        {
-            public int Left;
-            public int Top;
-            public int Right;
-            public int Bottom;
-        }
-
-        [DllImport("user32.dll")]
-        private static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref CompositionData data);
-
-        [DllImport("dwmapi.dll")]
-        private static extern int DwmIsCompositionEnabled(out bool enabled);
-
-        [DllImport("gdi32.dll")]
-        private static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int widthEllipse, int heightEllipse);
-
-        [DllImport("user32.dll")]
-        private static extern int SetWindowRgn(IntPtr hwnd, IntPtr region, bool redraw);
-
-        [DllImport("user32.dll")]
-        private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
-
-        public static bool Supported()
-        {
-            if (SystemParameters.HighContrast) return false;
-            // An unmanifested .NET Framework process reports 6.2 from Environment.OSVersion,
-            // so the real build number comes from the registry key Windows itself writes.
-            object raw = null;
-            try { raw = Microsoft.Win32.Registry.GetValue(
-                @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber", null); }
-            catch { raw = null; }
-            int build;
-            if (raw == null || !Int32.TryParse(Convert.ToString(raw), out build) || build < 22000) return false;
-            try
-            {
-                bool enabled;
-                if (DwmIsCompositionEnabled(out enabled) != 0 || !enabled) return false;
-            }
-            catch (DllNotFoundException) { return false; }
-            catch (EntryPointNotFoundException) { return false; }
-            return true;
-        }
-
-        public static bool Apply(Window window, byte tintAlpha)
-        {
-            IntPtr hwnd = new WindowInteropHelper(window).Handle;
-            if (hwnd == IntPtr.Zero) return false;
-            AccentPolicy policy = new AccentPolicy();
-            policy.AccentState = 4; // ACCENT_ENABLE_ACRYLICBLURBEHIND
-            policy.AccentFlags = 2;
-            policy.GradientColor = (tintAlpha << 24) | 0x00FFFFFF; // AABBGGRR: translucent white
-            int size = Marshal.SizeOf(typeof(AccentPolicy));
-            IntPtr buffer = Marshal.AllocHGlobal(size);
-            bool ok = false;
-            try
-            {
-                Marshal.StructureToPtr(policy, buffer, false);
-                CompositionData data = new CompositionData();
-                data.Attribute = 19; // WCA_ACCENT_POLICY
-                data.Data = buffer;
-                data.SizeOfData = size;
-                ok = SetWindowCompositionAttribute(hwnd, ref data) != 0;
-            }
-            catch (DllNotFoundException) { ok = false; }
-            catch (EntryPointNotFoundException) { ok = false; }
-            finally { Marshal.FreeHGlobal(buffer); }
-            return ok;
-        }
-
-        // Clip the window (and its blurred backdrop) to the same pill outline the XAML draws.
-        public static void ClipRounded(Window window, double radiusDip)
-        {
-            IntPtr hwnd = new WindowInteropHelper(window).Handle;
-            if (hwnd == IntPtr.Zero) return;
-            RECT rect;
-            if (!GetWindowRect(hwnd, out rect)) return;
-            int width = rect.Right - rect.Left;
-            int height = rect.Bottom - rect.Top;
-            if (width <= 0 || height <= 0) return;
-            double scale = 1;
-            PresentationSource source = PresentationSource.FromVisual(window);
-            if (source != null && source.CompositionTarget != null)
-                scale = source.CompositionTarget.TransformToDevice.M11;
-            int ellipse = (int)Math.Round(radiusDip * 2.0 * scale);
-            IntPtr region = CreateRoundRectRgn(0, 0, width + 1, height + 1, ellipse, ellipse);
-            if (region != IntPtr.Zero) SetWindowRgn(hwnd, region, false);
-        }
-    }
-
     internal sealed class BubbleController : IDisposable
     {
         // Damped spring: the same integrator the Liquid Glass kit uses for hover, press and pulse.
@@ -256,38 +141,30 @@ namespace CodexTokenMeter
         private DispatcherTimer timer;
         private Task<string> pending;
         private string stateUrl;
-        private bool acrylic;
         private int backendPort;
         private bool expanded;
         private bool disposed;
         private Dictionary<string, object> last;
         public Window Window { get; private set; }
 
-        // Optics + motion state. Frequencies sit between the reference kit (hover 17, press 16, glow 4.2)
-        // and the snappier values 0.7.1 briefly used: each change eases in and settles, never cutting hard.
+        // Motion state. The pane itself is a single uniform sheet, so only geometry, the
+        // chevron, details and the number pulse move; each change eases in and settles.
         private readonly Spring winW = new Spring(280), winH = new Spring(92);
         private readonly Spring hoverX = new Spring(0), hoverY = new Spring(0), press = new Spring(0);
-        private readonly Spring presence = new Spring(0), glow = new Spring(0), bump = new Spring(0);
-        private readonly Spring chevron = new Spring(0), rim = new Spring(0);
+        private readonly Spring bump = new Spring(0);
+        private readonly Spring chevron = new Spring(0);
         private readonly Spring detailsFade = new Spring(0), detailsLift = new Spring(0);
         private bool motionHooked;
         private TimeSpan lastRender = TimeSpan.MinValue;
         private Border shell;
-        private Border sheenLayer;
         private ScaleTransform shellScale;
-        private Border highlightLayer;
-        private Border rimLayer;
-        private Border causticLayer;
-        private RadialGradientBrush highlightBrush;
-        private LinearGradientBrush rimBrush;
-        private RotateTransform rimRotate;
         private RotateTransform chevronRotate;
         private TranslateTransform detailsShift;
         private Ellipse statusDot;
         private ScaleTransform statusDotScale;
         private ScaleTransform pulseScale;
         private double targetWidth = 280, targetHeight = 92, anchorRight, anchorBottom;
-        private double pointerX = 0.5, pointerY = 0.15, rimTarget, glowX = 0.5, glowY = 0.15;
+        private double pointerX = 0.5, pointerY = 0.15;
         private bool pointerInside, pointerDown, breathing;
         private string lastOutputRate, lastTotalRate;
 
@@ -354,7 +231,6 @@ namespace CodexTokenMeter
                 if (resource == null) throw new InvalidOperationException("原生气泡界面资源缺失。");
                 Window = (Window)XamlReader.Load(resource);
             }
-            EnableBackdrop();
             Window.Left = SystemParameters.WorkArea.Right - Window.Width - 20;
             Window.Top = SystemParameters.WorkArea.Bottom - Window.Height - 20;
             winW.Set(Window.Width);
@@ -419,36 +295,6 @@ namespace CodexTokenMeter
             ConfigureInteractions();
         }
 
-        // On Windows 11 the bubble switches from a layered window to a DWM acrylic surface:
-        // the desktop behind is genuinely blurred by the compositor, so clear glass stays readable.
-        // Older systems, High Contrast and --check keep the layered translucent window.
-        private void EnableBackdrop()
-        {
-            if (options.Check || !AcrylicBackdrop.Supported()) return;
-            acrylic = true;
-            Window.AllowsTransparency = false;
-            WindowChrome chrome = new WindowChrome();
-            chrome.CaptionHeight = 0;
-            chrome.ResizeBorderThickness = new Thickness(0);
-            chrome.GlassFrameThickness = new Thickness(-1);
-            chrome.UseAeroCaptionButtons = false;
-            chrome.CornerRadius = new CornerRadius(0);
-            WindowChrome.SetWindowChrome(Window, chrome);
-            Window.SourceInitialized += delegate
-            {
-                try { AcrylicBackdrop.Apply(Window, 0x38); }
-                catch { }
-                try { AcrylicBackdrop.ClipRounded(Window, 46); }
-                catch { }
-            };
-            Window.SizeChanged += delegate
-            {
-                if (!acrylic) return;
-                try { AcrylicBackdrop.ClipRounded(Window, 46); }
-                catch { }
-            };
-        }
-
         private void UpdateView(string content)
         {
             last = json.Deserialize<Dictionary<string, object>>(content);
@@ -509,35 +355,12 @@ namespace CodexTokenMeter
             Window.Resources["Accent"] = SystemColors.WindowTextBrush;
             Window.Resources["Divider"] = SystemColors.WindowTextBrush;
             shell.Background = SystemColors.WindowBrush;
-            shell.BorderBrush = SystemColors.WindowTextBrush;
-            shell.Effect = null;
-            Control<Border>("ReadabilityLayer").Visibility = Visibility.Collapsed;
-            Control<Border>("SheenLayer").Visibility = Visibility.Collapsed;
-            Control<Border>("BloomLayer").Visibility = Visibility.Collapsed;
-            Control<Border>("Highlight").Visibility = Visibility.Collapsed;
-            Control<Border>("ChromaticEdge").Visibility = Visibility.Collapsed;
-            Control<Border>("CyanFringe").Visibility = Visibility.Collapsed;
-            Control<Border>("VioletFringe").Visibility = Visibility.Collapsed;
-            Control<Border>("Caustic").Visibility = Visibility.Collapsed;
-            Control<Border>("InnerShadow").Visibility = Visibility.Collapsed;
-            Control<Border>("RimLight").Visibility = Visibility.Collapsed;
         }
 
         private void CacheLayers()
         {
             shell = Control<Border>("Shell");
             shellScale = shell.RenderTransform as ScaleTransform;
-            sheenLayer = Control<Border>("SheenLayer");
-            highlightLayer = Control<Border>("Highlight");
-            highlightBrush = highlightLayer.Background as RadialGradientBrush;
-            rimLayer = Control<Border>("RimLight");
-            rimBrush = rimLayer.BorderBrush as LinearGradientBrush;
-            if (rimBrush != null && !rimBrush.IsFrozen)
-            {
-                rimRotate = new RotateTransform(0, 0.5, 0.5);
-                rimBrush.RelativeTransform = rimRotate;
-            }
-            causticLayer = Control<Border>("Caustic");
             chevronRotate = Control<TextBlock>("Chevron").RenderTransform as RotateTransform;
             detailsShift = Control<StackPanel>("Details").RenderTransform as TranslateTransform;
             statusDot = Control<Ellipse>("StatusDot");
@@ -600,15 +423,11 @@ namespace CodexTokenMeter
             moving |= hoverX.Step(over ? 1 : 0, 18, 0.72, dt);
             moving |= hoverY.Step(over ? 1 : 0, 15, 0.7, dt);
             moving |= press.Step(pointerDown && over ? 1 : 0, 24, 0.8, dt);
-            moving |= presence.Step(over ? 1 : 0, 15, 0.9, dt);
-            moving |= glow.Step(0, 7.5, 0.75, dt);
             moving |= bump.Step(0, 9.0, 0.6, dt);
             moving |= chevron.Step(expanded ? 180 : 0, 18, 0.85, dt);
-            moving |= rim.Step(rimTarget, 17, 0.85, dt);
             moving |= detailsFade.Step(expanded ? 1 : 0, 19, 0.95, dt);
             moving |= detailsLift.Step(expanded ? 0 : 1, 17, 0.9, dt);
 
-            double hy = Clamp01(hoverY.X);
             double sx = hoverX.X + press.X * 0.3;
             double sy = hoverY.X + press.X * 0.5;
             if (shellScale != null)
@@ -617,20 +436,6 @@ namespace CodexTokenMeter
                 shellScale.ScaleY = 1.0 + 0.045 * sy;
             }
             if (chevronRotate != null) chevronRotate.Angle = chevron.X;
-            if (rimRotate != null) rimRotate.Angle = rim.X;
-            if (rimLayer != null) rimLayer.Opacity = 0.35 + 0.6 * Clamp01(presence.X);
-            if (sheenLayer != null) sheenLayer.Opacity = 0.7 + 0.3 * hy;
-            if (causticLayer != null) causticLayer.Opacity = 0.55 + 0.4 * hy;
-            if (highlightLayer != null)
-            {
-                highlightLayer.Opacity = Clamp01(Math.Max(presence.X * 0.92, glow.X * 0.9));
-                if (highlightBrush != null && !highlightBrush.IsFrozen)
-                {
-                    double cx = glow.X > 0.05 ? glowX : pointerX;
-                    double cy = glow.X > 0.05 ? glowY : pointerY;
-                    highlightBrush.Center = highlightBrush.GradientOrigin = new Point(Clamp01(cx), Clamp01(cy));
-                }
-            }
             if (pulseScale != null)
             {
                 double s = 1.0 + 0.11 * Math.Max(0, bump.X);
@@ -655,17 +460,11 @@ namespace CodexTokenMeter
             if (Math.Abs(Window.Top - top) > 0.01) Window.Top = top;
         }
 
-        // A fresh value makes the glass around it brighten once and nudges the number itself.
-        // Both springs start at rest and are kicked by velocity, so the highlight and the bump
-        // ease in over ~0.1 s and decay smoothly instead of popping on at full strength.
+        // A fresh value nudges the number itself: the spring is kicked by velocity, so the
+        // bump eases in over ~0.1 s and decays smoothly instead of popping on at full strength.
         private void PulseAt(FrameworkElement element)
         {
             if (!Animate || shell == null || shell.ActualWidth <= 0 || shell.ActualHeight <= 0) return;
-            Point point = element.TranslatePoint(new Point(element.ActualWidth / 2, element.ActualHeight / 2), shell);
-            glowX = Clamp01(point.X / shell.ActualWidth);
-            glowY = Clamp01(point.Y / shell.ActualHeight);
-            glow.Set(0);
-            glow.V = 16.0;
             pulseScale = element.RenderTransform as ScaleTransform;
             bump.Set(0);
             bump.V = 9.9;
@@ -767,10 +566,7 @@ namespace CodexTokenMeter
                 Point point = e.GetPosition(shell);
                 pointerX = Clamp01(point.X / shell.ActualWidth);
                 pointerY = Clamp01(point.Y / shell.ActualHeight);
-                double angle = Math.Atan2(point.Y - shell.ActualHeight / 2, point.X - shell.ActualWidth / 2) * 180.0 / Math.PI;
-                if (!pointerInside) { pointerInside = true; rim.Set(angle); }
-                rimTarget = angle;
-                EnsureMotion();
+                if (!pointerInside) pointerInside = true;
             };
             shell.MouseLeftButtonDown += delegate { pointerDown = true; EnsureMotion(); };
             shell.MouseLeftButtonUp += delegate { pointerDown = false; EnsureMotion(); };
