@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
@@ -14,6 +15,7 @@ using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -156,6 +158,8 @@ namespace CodexTokenMeter
         private readonly Spring detailsFade = new Spring(0), detailsLift = new Spring(0);
         private bool motionHooked;
         private TimeSpan lastRender = TimeSpan.MinValue;
+        private IntPtr hwnd;
+        private double dpiScale = 1.0;
         private Border shell;
         private ScaleTransform shellScale;
         private RotateTransform chevronRotate;
@@ -456,12 +460,72 @@ namespace CodexTokenMeter
         private void ApplyGeometry()
         {
             double w = Math.Max(120.0, winW.X), h = Math.Max(60.0, winH.X);
+            EnsureNativeWindow();
+            if (hwnd != IntPtr.Zero)
+            {
+                // Move and resize the layered window in one Win32 call. Sizes and anchors are rounded
+                // in device pixels, so the opposite corner stays pinned on every single frame instead
+                // of waiting for WPF's deferred Left/Top/Width/Height sync (which jumps in bursts).
+                int widthPx = (int)Math.Round(w * dpiScale);
+                int heightPx = (int)Math.Round(h * dpiScale);
+                int leftPx = (int)Math.Round(anchorRight * dpiScale) - widthPx;
+                int topPx = (int)Math.Round(anchorBottom * dpiScale) - heightPx;
+                int minLeft = (int)Math.Round(SystemParameters.VirtualScreenLeft * dpiScale);
+                int minTop = (int)Math.Round(SystemParameters.VirtualScreenTop * dpiScale);
+                if (leftPx < minLeft) leftPx = minLeft;
+                if (topPx < minTop) topPx = minTop;
+                SetWindowPos(hwnd, IntPtr.Zero, leftPx, topPx, widthPx, heightPx,
+                    SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                return;
+            }
             double left = Math.Max(SystemParameters.VirtualScreenLeft, anchorRight - w);
             double top = Math.Max(SystemParameters.VirtualScreenTop, anchorBottom - h);
             if (Math.Abs(Window.Width - w) > 0.01) Window.Width = w;
             if (Math.Abs(Window.Height - h) > 0.01) Window.Height = h;
             if (Math.Abs(Window.Left - left) > 0.01) Window.Left = left;
             if (Math.Abs(Window.Top - top) > 0.01) Window.Top = top;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativeRect { public int Left, Top, Right, Bottom; }
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hWnd, out NativeRect rect);
+
+        private const uint SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010, SWP_NOOWNERZORDER = 0x0200;
+
+        private void EnsureNativeWindow()
+        {
+            if (hwnd != IntPtr.Zero || !Window.IsLoaded) return;
+            IntPtr handle = new WindowInteropHelper(Window).Handle;
+            if (handle == IntPtr.Zero) return;
+            HwndSource source = HwndSource.FromHwnd(handle);
+            if (source != null && source.CompositionTarget != null)
+                dpiScale = source.CompositionTarget.TransformToDevice.M11;
+            if (dpiScale <= 0) dpiScale = 1.0;
+            hwnd = handle;
+        }
+
+        private NativeRect CurrentRect()
+        {
+            EnsureNativeWindow();
+            NativeRect rect;
+            if (hwnd != IntPtr.Zero && GetWindowRect(hwnd, out rect)) return rect;
+            rect.Left = (int)Math.Round(Window.Left * dpiScale);
+            rect.Top = (int)Math.Round(Window.Top * dpiScale);
+            rect.Right = (int)Math.Round((Window.Left + Window.Width) * dpiScale);
+            rect.Bottom = (int)Math.Round((Window.Top + Window.Height) * dpiScale);
+            return rect;
+        }
+
+        private void CaptureAnchors()
+        {
+            NativeRect rect = CurrentRect();
+            anchorRight = rect.Right / dpiScale;
+            anchorBottom = rect.Bottom / dpiScale;
         }
 
         // A fresh value nudges the number itself: the spring is kicked by velocity, so the
@@ -512,8 +576,7 @@ namespace CodexTokenMeter
         private void ToggleDetails()
         {
             expanded = !expanded;
-            anchorRight = Window.Left + Window.Width;
-            anchorBottom = Window.Top + Window.Height;
+            CaptureAnchors();
             targetWidth = expanded ? 312 : 280;
             targetHeight = expanded ? 286 : 92;
             StackPanel details = Control<StackPanel>("Details");
@@ -583,21 +646,18 @@ namespace CodexTokenMeter
             {
                 if (e.ClickCount > 1) return;
                 Control<Grid>("Header").Focus();
-                double right = Window.Left + Window.Width, bottom = Window.Top + Window.Height;
                 winW.Set(expanded ? 312 : 280);
                 winH.Set(expanded ? 286 : 92);
-                anchorRight = right;
-                anchorBottom = bottom;
+                NativeRect start = CurrentRect();
+                anchorRight = start.Right / dpiScale;
+                anchorBottom = start.Bottom / dpiScale;
                 ApplyGeometry();
-                double left = Window.Left, top = Window.Top;
                 try { Window.DragMove(); } catch (InvalidOperationException) { }
-                if (Math.Abs(Window.Left - left) < 3 && Math.Abs(Window.Top - top) < 3)
+                NativeRect moved = CurrentRect();
+                if (Math.Abs(moved.Left - start.Left) < 3 && Math.Abs(moved.Top - start.Top) < 3)
                     ToggleDetails();
                 else
-                {
-                    anchorRight = Window.Left + Window.Width;
-                    anchorBottom = Window.Top + Window.Height;
-                }
+                    CaptureAnchors();
                 e.Handled = true;
             };
             Window.Closed += delegate { Dispose(); };
