@@ -355,6 +355,10 @@ namespace CodexTokenMeter
             Window.Resources["Accent"] = SystemColors.WindowTextBrush;
             Window.Resources["Divider"] = SystemColors.WindowTextBrush;
             shell.Background = SystemColors.WindowBrush;
+            Control<Border>("Thickness").Visibility = Visibility.Collapsed;
+            Control<Border>("Refraction").Visibility = Visibility.Collapsed;
+            Control<Border>("DispersionCool").Visibility = Visibility.Collapsed;
+            Control<Border>("DispersionWarm").Visibility = Visibility.Collapsed;
         }
 
         private void CacheLayers()

@@ -15,13 +15,64 @@
     </Style>
   </Window.Resources>
   <Grid>
-    <!-- One plain pane of glass: a single uniform translucent fill, no gradient, no stroke, no glow. -->
+    <!-- One complete pane of glass: a single uniform translucent sheet with edge thickness and dispersion. -->
     <Border x:Name="Shell" Margin="12" CornerRadius="34" Background="#1AFFFFFF"
             RenderTransformOrigin="0.5,0.5">
       <Border.RenderTransform>
         <ScaleTransform x:Name="ShellScale" ScaleX="1" ScaleY="1"/>
       </Border.RenderTransform>
-      <Grid Margin="14,11" ClipToBounds="True">
+      <Grid>
+        <!-- Thickness: the bevel wall of the slab. Total internal reflection darkens the upper-left
+             wall and light caught in the lower-right wall glows faintly, with no outer stroke. -->
+        <Border x:Name="Thickness" CornerRadius="33" BorderThickness="3" Margin="0.5" IsHitTestVisible="False">
+          <Border.BorderBrush>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+              <GradientStop Color="#3A121826" Offset="0"/>
+              <GradientStop Color="#16121826" Offset="0.2"/>
+              <GradientStop Color="#00121826" Offset="0.46"/>
+              <GradientStop Color="#08FFFFFF" Offset="0.74"/>
+              <GradientStop Color="#20FFFFFF" Offset="0.9"/>
+              <GradientStop Color="#42FFFFFF" Offset="1"/>
+            </LinearGradientBrush>
+          </Border.BorderBrush>
+        </Border>
+        <!-- Refraction: a narrow dark band bent in from the top edge, and a faint lift of light at the bottom. -->
+        <Border x:Name="Refraction" CornerRadius="34" IsHitTestVisible="False">
+          <Border.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+              <GradientStop Color="#26091018" Offset="0"/>
+              <GradientStop Color="#14091018" Offset="0.04"/>
+              <GradientStop Color="#00091018" Offset="0.11"/>
+              <GradientStop Color="#00091018" Offset="0.84"/>
+              <GradientStop Color="#12FFFFFF" Offset="0.94"/>
+              <GradientStop Color="#00FFFFFF" Offset="1"/>
+            </LinearGradientBrush>
+          </Border.Background>
+        </Border>
+        <!-- Dispersion: the rim splits white light into a cool fringe on the upper-left wall... -->
+        <Border x:Name="DispersionCool" CornerRadius="33" BorderThickness="1" IsHitTestVisible="False">
+          <Border.BorderBrush>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+              <GradientStop Color="#80A9D9FF" Offset="0"/>
+              <GradientStop Color="#3D9CCBFF" Offset="0.26"/>
+              <GradientStop Color="#00FFFFFF" Offset="0.5"/>
+              <GradientStop Color="#00FFFFFF" Offset="1"/>
+            </LinearGradientBrush>
+          </Border.BorderBrush>
+        </Border>
+        <!-- ...and a violet-to-amber fringe on the opposite lower-right wall. -->
+        <Border x:Name="DispersionWarm" CornerRadius="33" BorderThickness="1" Margin="0.7,0.7,0,0" Opacity="0.95" IsHitTestVisible="False">
+          <Border.BorderBrush>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+              <GradientStop Color="#00FFFFFF" Offset="0"/>
+              <GradientStop Color="#00FFFFFF" Offset="0.5"/>
+              <GradientStop Color="#40C98BFF" Offset="0.74"/>
+              <GradientStop Color="#54FFB37A" Offset="0.9"/>
+              <GradientStop Color="#38FFE0A8" Offset="1"/>
+            </LinearGradientBrush>
+          </Border.BorderBrush>
+        </Border>
+        <Grid Margin="14,11" ClipToBounds="True">
         <StackPanel x:Name="Content">
           <Grid x:Name="Header" Height="44" Cursor="Hand" Background="Transparent"
                 Focusable="True" AutomationProperties.Name="Token 均速，按空格或回车展开详情">
@@ -90,6 +141,7 @@
                        Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="16" Text="请求快照 · 逐 token 计数暂无数据"/>
           </StackPanel>
         </StackPanel>
+        </Grid>
       </Grid>
     </Border>
   </Grid>
