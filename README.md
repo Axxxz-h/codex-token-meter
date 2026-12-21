@@ -2,11 +2,11 @@
 
 用独立的 Windows 悬浮气泡查看 Codex 任务的 token 用量和任务平均速率。
 
-**0.8.0 · Liquid Glass**  悬浮气泡随系统明暗主题调整配色。收起时并排显示输出均速和总均速，展开后可查看输入、输出占比和任务时长。Windows 11 22H2 及以上版本可使用系统背景模糊。
+**0.8.1 · 透明玻璃**  气泡恢复 0.7.7 的透明度。桌面清晰透出，折射和指针高光只出现在边缘。展开可查看任务时长和输入、输出占比。
 
 ![原生气泡收起与展开](docs/assets/liquid-glass-preview.png)
 
-上图使用合成日志和示例背景，展示 WPF 控件的离屏渲染。桌面模糊由系统合成器提供，未包含在离屏预览中。
+上图使用合成日志和示例背景，展示 WPF 控件的离屏渲染。
 
 ![网页用量面板](docs/assets/panel-liquid-glass.png)
 
@@ -111,8 +111,8 @@ codex plugin add codex-token-meter@codex-token-meter-marketplace
 
 ### Windows 气泡
 
-- 在 Windows 11 22H2 及更新版本上，启用系统透明效果时向 [DWM 请求 Acrylic 材质](https://learn.microsoft.com/windows/win32/api/dwmapi/ne-dwmapi-dwm_systembackdrop_type)。模糊强度和可用性由系统控制。旧系统使用半透明底色，禁用透明效果时使用实色。
-- native/Glass.cs 根据圆角轮廓和折射率计算三个颜色通道的偏移，采样程序生成的光带。只有尺寸变化时才重建边缘纹理。桌面内容由系统模糊，折射仅作用于内部光带。插件不截屏，也不读取其他窗口的像素。
+- 气泡只保留一块圆角玻璃，底色固定为 #1AFFFFFF（约 10.2% 不透明度）。悬停、按压和展开都不改变底色。普通明暗主题只调整前景色，系统高对比度模式使用系统指定的背景和文字颜色。
+- native/Glass.cs 根据圆角轮廓和折射率计算三个颜色通道的偏移，采样程序生成的光带。只有尺寸变化时才重建边缘纹理。边缘折射仅作用于内部光带，桌面不模糊。插件不截屏，也不读取其他窗口的像素。
 - native/Bubble.cs 在 WPF 渲染帧中更新高光、按压和展开弹簧，静止后解除帧回调。窗口移动与缩放在一次 SetWindowPos 调用中完成。启动时读取主题、高对比度和动画设置。
 
 ### 网页面板
@@ -171,9 +171,9 @@ npm.cmd run check
 
 执行 npm.cmd run package 会在 release 目录生成 Windows 插件 ZIP、SHA-256 校验文件和包内容清单。运行时文件及本机会话不会进入发布包。
 
-仓库提供 Windows 自动化测试和标签发布工作流。推送 v0.8.0 标签后，GitHub Actions 会重新执行测试、构建 ZIP 并创建带下载附件的 GitHub Release。
+仓库提供 Windows 自动化测试和标签发布工作流。推送 v0.8.1 标签后，GitHub Actions 会重新执行测试、构建 ZIP 并创建带下载附件的 GitHub Release。
 
-详细限制与数据处理见 [PRIVACY.md](PRIVACY.md)，版本说明见 [发布说明](docs/releases/v0.8.0.md)。
+详细限制与数据处理见 [PRIVACY.md](PRIVACY.md)，版本说明见 [发布说明](docs/releases/v0.8.1.md)。
 
 ## 项目范围
 

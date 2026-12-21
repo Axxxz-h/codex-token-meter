@@ -247,7 +247,7 @@ namespace CodexTokenMeter
             anchorRight = Window.Left + Window.Width;
             anchorBottom = Window.Top + Window.Height;
             CacheLayers();
-            glass = new Glass(Window, shell, options.Check);
+            glass = new Glass(Window, shell);
             if (options.ParentProcessId > 0)
             {
                 try { parentProcess = Process.GetProcessById(options.ParentProcessId); }
@@ -448,7 +448,6 @@ namespace CodexTokenMeter
                 shellScale.ScaleY = 1.0 + 0.032 * sy;
             }
             if (chevronRotate != null) chevronRotate.Angle = chevron.X;
-            glass.Clip();
             glass.Illuminate(lightX.X / 100, lightY.X / 100, Clamp01(hoverX.X), Clamp01(press.X));
             StackPanel details = Control<StackPanel>("Details");
             details.Opacity = Clamp01(detailsFade.X);
@@ -665,6 +664,23 @@ namespace CodexTokenMeter
             Window.Closed += delegate { Dispose(); };
         }
 
+        // Sample the composited material, including optical overlays but excluding text.
+        private byte[] PaneAlpha(FrameworkElement surface, FrameworkElement content)
+        {
+            content.Visibility = Visibility.Hidden;
+            try
+            {
+                int w = (int)Window.Width, h = (int)Window.Height;
+                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+                surface.UpdateLayout();
+                bitmap.Render(surface);
+                byte[] row = new byte[4 * w];
+                bitmap.CopyPixels(new Int32Rect(0, h / 2, w, 1), row, row.Length, 0);
+                return new byte[] { row[w / 4 * 4 + 3], row[w / 2 * 4 + 3], row[w * 3 / 4 * 4 + 3] };
+            }
+            finally { content.Visibility = Visibility.Visible; }
+        }
+
         public Dictionary<string, object> Diagnostics()
         {
             double collapsedHeight = Window.Height;
@@ -681,8 +697,17 @@ namespace CodexTokenMeter
             double angle = chevronRotate.Angle;
             bool lens = Control<Border>("Lens").Background is ImageBrush;
             Grid bar = Control<Grid>("UsageBar");
+            byte[] restingAlpha = PaneAlpha(surface, content);
+            glass.Illuminate(0.5, 0.5, 1, 1);
+            byte[] pressedAlpha = PaneAlpha(surface, content);
             ToggleDetails();
+            surface.Measure(new Size(Window.Width, Window.Height));
+            surface.Arrange(new Rect(0, 0, Window.Width, Window.Height));
+            byte[] collapsedAlpha = PaneAlpha(surface, content);
             return new Dictionary<string, object> {
+                {"TransparentWindow", Window.AllowsTransparency},
+                {"CollapsedAlpha", collapsedAlpha},
+                {"RestingAlpha", restingAlpha}, {"PressedAlpha", pressedAlpha},
                 {"ExpandedAngle", angle}, {"CollapsedAngle", chevronRotate.Angle},
                 {"LensRendered", lens}, {"HighContrast", SystemParameters.HighContrast},
                 {"UsageVisible", bar.Visibility == Visibility.Visible},

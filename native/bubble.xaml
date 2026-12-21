@@ -7,10 +7,9 @@
         UseLayoutRounding="True" SnapsToDevicePixels="True">
   <Window.Resources>
     <SolidColorBrush x:Key="TextPrimary" Color="#0D2033"/>
-    <SolidColorBrush x:Key="TextSecondary" Color="#2A4056"/>
-    <SolidColorBrush x:Key="Accent" Color="#005C5B"/>
+    <SolidColorBrush x:Key="TextSecondary" Color="#182534"/>
+    <SolidColorBrush x:Key="Accent" Color="#0A3739"/>
     <SolidColorBrush x:Key="Divider" Color="#2B202020"/>
-    <SolidColorBrush x:Key="Track" Color="#30FFFFFF"/>
     <SolidColorBrush x:Key="Segment" Color="#406EB7"/>
     <Style TargetType="TextBlock">
       <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
@@ -25,27 +24,9 @@
       <Grid>
         <Grid x:Name="Optics" IsHitTestVisible="False">
           <Border x:Name="Lens" CornerRadius="34"/>
-          <Border CornerRadius="34" BorderThickness="1">
+          <Border x:Name="Glint" CornerRadius="34" BorderThickness="1.5">
             <Border.BorderBrush>
-              <LinearGradientBrush StartPoint="0.15,0" EndPoint="0.83,1">
-                <GradientStop Color="#D9FFFFFF" Offset="0"/>
-                <GradientStop Color="#15C8EEFF" Offset="0.4"/>
-                <GradientStop Color="#25314869" Offset="0.7"/>
-                <GradientStop Color="#9CFFFFFF" Offset="1"/>
-              </LinearGradientBrush>
-            </Border.BorderBrush>
-          </Border>
-          <Border x:Name="Highlight" CornerRadius="34">
-            <Border.Background>
-              <RadialGradientBrush Center="0.24,0" GradientOrigin="0.24,0" Opacity="0.16">
-                <GradientStop Color="#68FFFFFF" Offset="0"/>
-                <GradientStop Color="#00E6FFFF" Offset="1"/>
-              </RadialGradientBrush>
-            </Border.Background>
-          </Border>
-          <Border x:Name="Glint" CornerRadius="34" BorderThickness="2">
-            <Border.BorderBrush>
-              <RadialGradientBrush Center="0.24,0" GradientOrigin="0.24,0" Opacity="0.42">
+              <RadialGradientBrush Center="0.24,0" GradientOrigin="0.24,0" Opacity="0.12">
                 <GradientStop Color="White" Offset="0"/>
                 <GradientStop Color="#00FFFFFF" Offset="1"/>
               </RadialGradientBrush>
@@ -90,7 +71,7 @@
                 </TextBlock>
               </Viewbox>
             </StackPanel>
-            <Border Grid.Column="3" Background="{DynamicResource Track}" Height="24" Width="24" CornerRadius="12">
+            <Border Grid.Column="3" Height="24" Width="24">
               <Path x:Name="Chevron" Data="M 1,1 L 5,5 L 9,1" StrokeThickness="1.7"
                     StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                     Stroke="{DynamicResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"

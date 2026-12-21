@@ -44,6 +44,12 @@ test('native bubble renders verified counters without relying on PowerShell scri
   assert.equal(data.ExpandedAngle, 180);
   assert.equal(data.CollapsedAngle, 0);
   assert.equal(data.LensRendered, !data.HighContrast);
+  assert.equal(data.TransparentWindow, true);
+  if (!data.HighContrast) {
+    assert.deepEqual(data.RestingAlpha, [26, 26, 26]);
+    assert.deepEqual(data.CollapsedAlpha, data.RestingAlpha);
+    assert.deepEqual(data.PressedAlpha, data.RestingAlpha);
+  }
   assert.ok(data.ExpandedHeight > data.CollapsedHeight);
   assert.equal(data.DetailsFit, true, 'Expanded details must fit without clipping');
   await assert.rejects(fetch('http://127.0.0.1:' + data.BackendPort + '/api/state', {
