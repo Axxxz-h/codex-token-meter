@@ -124,9 +124,15 @@ namespace CodexTokenMeter
             public void Set(double value) { X = value; V = 0; }
             public bool Step(double target, double omega, double zeta, double dt)
             {
-                double accel = omega * omega * (target - X) - 2.0 * zeta * omega * V;
-                V += accel * dt;
-                X += V * dt;
+                // Long frames during resize must not destabilize the stiff pointer spring.
+                int steps = Math.Max(1, (int)Math.Ceiling(dt * 90));
+                double h = dt / steps;
+                for (int i = 0; i < steps; i++)
+                {
+                    double accel = omega * omega * (target - X) - 2.0 * zeta * omega * V;
+                    V += accel * h;
+                    X += V * h;
+                }
                 // Snap early: the last 0.02px is invisible and only stretches the animation tail.
                 double tolerance = Math.Max(0.02, Math.Abs(target) * 0.0005);
                 if (Math.Abs(target - X) < tolerance && Math.Abs(V) < 0.4) { X = target; V = 0; return false; }
@@ -149,11 +155,11 @@ namespace CodexTokenMeter
         private Dictionary<string, object> last;
         public Window Window { get; private set; }
 
-        // Motion state. The pane itself is a single uniform sheet, so only geometry, the
-        // chevron, details and the number pulse move; each change eases in and settles.
+        private Glass glass;
+        private readonly Spring lightX = new Spring(24), lightY = new Spring(0);
         private readonly Spring winW = new Spring(280), winH = new Spring(92);
         private readonly Spring hoverX = new Spring(0), hoverY = new Spring(0), press = new Spring(0);
-        private readonly Spring bump = new Spring(0);
+        private readonly Spring outputBump = new Spring(0), totalBump = new Spring(0);
         private readonly Spring chevron = new Spring(0);
         private readonly Spring detailsFade = new Spring(0), detailsLift = new Spring(0);
         private bool motionHooked;
@@ -166,7 +172,6 @@ namespace CodexTokenMeter
         private TranslateTransform detailsShift;
         private Ellipse statusDot;
         private ScaleTransform statusDotScale;
-        private ScaleTransform pulseScale;
         private double targetWidth = 280, targetHeight = 92, anchorRight, anchorBottom;
         private double pointerX = 0.5, pointerY = 0.15;
         private bool pointerInside, pointerDown, breathing;
@@ -242,7 +247,7 @@ namespace CodexTokenMeter
             anchorRight = Window.Left + Window.Width;
             anchorBottom = Window.Top + Window.Height;
             CacheLayers();
-            ApplyAccessibility();
+            glass = new Glass(Window, shell, options.Check);
             if (options.ParentProcessId > 0)
             {
                 try { parentProcess = Process.GetProcessById(options.ParentProcessId); }
@@ -317,6 +322,15 @@ namespace CodexTokenMeter
                 ? Convert.ToDouble(Value(last, "inputTokens")).ToString("N0", CultureInfo.InvariantCulture) : "—";
             Control<TextBlock>("OutputCount").Text = Flag(last, "hasUsage")
                 ? Convert.ToDouble(Value(last, "outputTokens")).ToString("N0", CultureInfo.InvariantCulture) : "—";
+            double input = Convert.ToDouble(Value(last, "inputTokens"));
+            double output = Convert.ToDouble(Value(last, "outputTokens"));
+            Grid bar = Control<Grid>("UsageBar");
+            bool usage = Flag(last, "hasUsage");
+            bar.Visibility = usage && input + output > 0 ? Visibility.Visible : Visibility.Hidden;
+            bar.ColumnDefinitions[0].Width = new GridLength(Math.Max(0, input), GridUnitType.Star);
+            bar.ColumnDefinitions[1].Width = new GridLength(Math.Max(0, output), GridUnitType.Star);
+            Control<TextBlock>("TokenTotal").Text = usage
+                ? (input + output).ToString("N0", CultureInfo.InvariantCulture) + " tokens" : "";
             long seconds = Math.Max(0, (long)Convert.ToDouble(Value(last, "elapsedSeconds")));
             Control<TextBlock>("Elapsed").Text = (seconds / 60).ToString() + ":" + (seconds % 60).ToString("D2");
             Dictionary<string, string> labels = new Dictionary<string, string> {
@@ -326,10 +340,10 @@ namespace CodexTokenMeter
             string status = Text(last, "status");
             string caption = labels.ContainsKey(status) ? labels[status] : "等待任务";
             Control<TextBlock>("TaskStatus").Text = caption;
-            string color = status == "running" ? "#87E3B0" : "#8BA4BE";
+            string color = status == "running" ? "#00BA80" : "#568DC9";
             if (Flag(last, "stale") || Flag(last, "partial") || Text(source, "status") != "watching")
-                color = "#E5BD7B";
-            if (status == "failed") color = "#F19B98";
+                color = "#E59A2F";
+            if (status == "failed") color = "#E95858";
             Control<Ellipse>("StatusDot").Fill = (Brush)new BrushConverter().ConvertFromString(color);
             UpdateBreathing(status);
             string thread = Text(last, "threadId");
@@ -351,25 +365,11 @@ namespace CodexTokenMeter
             get { return !options.Check && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast; }
         }
 
-        private void ApplyAccessibility()
-        {
-            if (!SystemParameters.HighContrast) return;
-            Window.Resources["TextPrimary"] = SystemColors.WindowTextBrush;
-            Window.Resources["TextSecondary"] = SystemColors.WindowTextBrush;
-            Window.Resources["Accent"] = SystemColors.WindowTextBrush;
-            Window.Resources["Divider"] = SystemColors.WindowTextBrush;
-            shell.Background = SystemColors.WindowBrush;
-            Control<Border>("Thickness").Visibility = Visibility.Collapsed;
-            Control<Border>("Refraction").Visibility = Visibility.Collapsed;
-            Control<Border>("DispersionCool").Visibility = Visibility.Collapsed;
-            Control<Border>("DispersionWarm").Visibility = Visibility.Collapsed;
-        }
-
         private void CacheLayers()
         {
             shell = Control<Border>("Shell");
             shellScale = shell.RenderTransform as ScaleTransform;
-            chevronRotate = Control<TextBlock>("Chevron").RenderTransform as RotateTransform;
+            chevronRotate = Control<System.Windows.Shapes.Path>("Chevron").RenderTransform as RotateTransform;
             detailsShift = Control<StackPanel>("Details").RenderTransform as TranslateTransform;
             statusDot = Control<Ellipse>("StatusDot");
             statusDotScale = statusDot.RenderTransform as ScaleTransform;
@@ -424,34 +424,35 @@ namespace CodexTokenMeter
         private bool StepMotion(double dt)
         {
             bool moving = false;
+            double oldWidth = winW.X, oldHeight = winH.X;
             moving |= winW.Step(targetWidth, 19, 0.92, dt);
             moving |= winH.Step(targetHeight, 19, 0.92, dt);
-            if (moving) ApplyGeometry();
+            if (moving || winW.X != oldWidth || winH.X != oldHeight) ApplyGeometry();
             bool over = pointerInside && OverShell;
             moving |= hoverX.Step(over ? 1 : 0, 18, 0.72, dt);
             moving |= hoverY.Step(over ? 1 : 0, 15, 0.7, dt);
             moving |= press.Step(pointerDown && over ? 1 : 0, 24, 0.8, dt);
-            moving |= bump.Step(0, 9.0, 0.6, dt);
+            moving |= lightX.Step(over ? pointerX * 100 : 24, 24, 0.94, dt);
+            moving |= lightY.Step(over ? pointerY * 100 : 0, 24, 0.94, dt);
+            moving |= UpdatePulse("OutputRate", outputBump, dt);
+            moving |= UpdatePulse("TotalRate", totalBump, dt);
             moving |= chevron.Step(expanded ? 180 : 0, 18, 0.85, dt);
             moving |= detailsFade.Step(expanded ? 1 : 0, 19, 0.95, dt);
             moving |= detailsLift.Step(expanded ? 0 : 1, 17, 0.9, dt);
 
-            double sx = hoverX.X + press.X * 0.3;
-            double sy = hoverY.X + press.X * 0.5;
+            double sx = hoverX.X - press.X * 1.9;
+            double sy = hoverY.X - press.X * 1.8;
             if (shellScale != null)
             {
-                shellScale.ScaleX = 1.0 + 0.026 * sx;
-                shellScale.ScaleY = 1.0 + 0.045 * sy;
+                shellScale.ScaleX = 1.0 + 0.018 * sx;
+                shellScale.ScaleY = 1.0 + 0.032 * sy;
             }
             if (chevronRotate != null) chevronRotate.Angle = chevron.X;
-            if (pulseScale != null)
-            {
-                double s = 1.0 + 0.11 * Math.Max(0, bump.X);
-                pulseScale.ScaleX = s;
-                pulseScale.ScaleY = s;
-            }
+            glass.Clip();
+            glass.Illuminate(lightX.X / 100, lightY.X / 100, Clamp01(hoverX.X), Clamp01(press.X));
             StackPanel details = Control<StackPanel>("Details");
             details.Opacity = Clamp01(detailsFade.X);
+            if (!expanded && detailsFade.X == 0) details.Visibility = Visibility.Collapsed;
             if (detailsShift != null) detailsShift.Y = 10.0 * detailsLift.X;
 
             return moving;
@@ -533,10 +534,19 @@ namespace CodexTokenMeter
         private void PulseAt(FrameworkElement element)
         {
             if (!Animate || shell == null || shell.ActualWidth <= 0 || shell.ActualHeight <= 0) return;
-            pulseScale = element.RenderTransform as ScaleTransform;
+            Spring bump = element.Name == "TotalRate" ? totalBump : outputBump;
             bump.Set(0);
             bump.V = 9.9;
             EnsureMotion();
+        }
+
+        private bool UpdatePulse(string name, Spring bump, double dt)
+        {
+            if (bump.X == 0 && bump.V == 0) return false;
+            bool moving = bump.Step(0, 9, 0.65, dt);
+            ScaleTransform scale = (ScaleTransform)Control<TextBlock>(name).RenderTransform;
+            scale.ScaleX = scale.ScaleY = 1 + 0.09 * Math.Max(0, bump.X);
+            return moving;
         }
 
         private void UpdateBreathing(string status)
@@ -578,9 +588,8 @@ namespace CodexTokenMeter
             expanded = !expanded;
             CaptureAnchors();
             targetWidth = expanded ? 312 : 280;
-            targetHeight = expanded ? 286 : 92;
+            targetHeight = expanded ? 272 : 92;
             StackPanel details = Control<StackPanel>("Details");
-            Control<TextBlock>("Chevron").Text = expanded ? "⌃" : "⌄";
             System.Windows.Automation.AutomationProperties.SetName(Control<Grid>("Header"),
                 expanded ? "Token 均速，按空格或回车收起详情" : "Token 均速，按空格或回车展开详情");
             if (!Animate)
@@ -594,17 +603,11 @@ namespace CodexTokenMeter
                 ApplyGeometry();
                 return;
             }
-            if (expanded)
+            if (expanded && details.Visibility != Visibility.Visible)
             {
+                details.Opacity = 0;
                 details.Visibility = Visibility.Visible;
-                detailsFade.Set(0);
                 detailsLift.Set(1);
-            }
-            else
-            {
-                details.Visibility = Visibility.Collapsed;
-                detailsFade.Set(0);
-                detailsLift.Set(0);
             }
             EnsureMotion();
         }
@@ -633,9 +636,9 @@ namespace CodexTokenMeter
                 Point point = e.GetPosition(shell);
                 pointerX = Clamp01(point.X / shell.ActualWidth);
                 pointerY = Clamp01(point.Y / shell.ActualHeight);
-                if (!pointerInside) pointerInside = true;
+                pointerInside = true;
+                EnsureMotion();
             };
-            shell.MouseLeftButtonDown += delegate { pointerDown = true; EnsureMotion(); };
             shell.MouseLeftButtonUp += delegate { pointerDown = false; EnsureMotion(); };
             Control<Grid>("Header").KeyDown += delegate(object sender, KeyEventArgs e)
             {
@@ -646,15 +649,14 @@ namespace CodexTokenMeter
             {
                 if (e.ClickCount > 1) return;
                 Control<Grid>("Header").Focus();
-                winW.Set(expanded ? 312 : 280);
-                winH.Set(expanded ? 286 : 92);
                 NativeRect start = CurrentRect();
-                anchorRight = start.Right / dpiScale;
-                anchorBottom = start.Bottom / dpiScale;
-                ApplyGeometry();
-                try { Window.DragMove(); } catch (InvalidOperationException) { }
+                pointerDown = true;
+                EnsureMotion();
+                try { Window.DragMove(); }
+                catch (InvalidOperationException) { }
+                finally { pointerDown = false; EnsureMotion(); }
                 NativeRect moved = CurrentRect();
-                if (Math.Abs(moved.Left - start.Left) < 3 && Math.Abs(moved.Top - start.Top) < 3)
+                if (Math.Abs(moved.Right - start.Right) < 3 && Math.Abs(moved.Bottom - start.Bottom) < 3)
                     ToggleDetails();
                 else
                     CaptureAnchors();
@@ -676,8 +678,17 @@ namespace CodexTokenMeter
             FrameworkElement viewport = (FrameworkElement)content.Parent;
             content.Measure(new Size(viewport.ActualWidth, Double.PositiveInfinity));
             bool detailsFit = content.DesiredSize.Height <= viewport.ActualHeight + 0.5;
+            double angle = chevronRotate.Angle;
+            bool lens = Control<Border>("Lens").Background is ImageBrush;
+            Grid bar = Control<Grid>("UsageBar");
             ToggleDetails();
             return new Dictionary<string, object> {
+                {"ExpandedAngle", angle}, {"CollapsedAngle", chevronRotate.Angle},
+                {"LensRendered", lens}, {"HighContrast", SystemParameters.HighContrast},
+                {"UsageVisible", bar.Visibility == Visibility.Visible},
+                {"InputWeight", bar.ColumnDefinitions[0].Width.Value},
+                {"OutputWeight", bar.ColumnDefinitions[1].Width.Value},
+                {"TokenTotal", Control<TextBlock>("TokenTotal").Text},
                 {"WindowType", Window.GetType().FullName}, {"WindowStyle", Window.WindowStyle.ToString()},
                 {"Topmost", Window.Topmost}, {"OutputRateText", Control<TextBlock>("OutputRate").Text},
                 {"TotalRateText", Control<TextBlock>("TotalRate").Text},
@@ -734,7 +745,7 @@ namespace CodexTokenMeter
             Control<TextBlock>("TaskStatus").Text = "数据连接中断";
             Control<TextBlock>("DataNote").Text = message;
             Control<Grid>("Header").ToolTip = message;
-            Control<Ellipse>("StatusDot").Fill = (Brush)new BrushConverter().ConvertFromString("#E5BD7B");
+            Control<Ellipse>("StatusDot").Fill = (Brush)new BrushConverter().ConvertFromString("#E59A2F");
             UpdateBreathing(String.Empty);
         }
 

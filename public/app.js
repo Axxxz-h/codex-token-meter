@@ -33,6 +33,7 @@ function setCounter(el, value, format) {
     el.textContent = format(value);
     return;
   }
+  if (counter.target === value && !counter.raf) return;
   counter.target = value;
   counter.format = format;
   if (reduceMotion.matches) {
@@ -70,6 +71,14 @@ function update(key, el, value, format) {
   if (had && old !== value && Number.isFinite(value)) liquidGlass.pulse(el);
 }
 
+const disclosure = document.querySelector('.details-heading');
+disclosure.addEventListener('click', () => {
+  const body = byId('provenance');
+  body.hidden = !body.hidden;
+  disclosure.setAttribute('aria-expanded', String(!body.hidden));
+  liquidGlass.invalidate();
+});
+
 function show(snapshot) {
   const hasUsage = snapshot.hasUsage;
   byId('status').textContent = statuses[snapshot.status] || '等待任务';
@@ -82,6 +91,12 @@ function show(snapshot) {
   update('output-count', byId('output-count'), hasUsage ? snapshot.outputTokens : NaN, numbers.format);
   update('cache', byId('cache-count'), hasUsage ? snapshot.cachedInputTokens : NaN, numbers.format);
   setCounter(byId('elapsed'), snapshot.taskId ? Math.max(0, snapshot.elapsedSeconds) : NaN, elapsedText);
+  const ratio = byId('ratio');
+  const total = snapshot.totalTokens;
+  ratio.hidden = !hasUsage || !(total > 0);
+  ratio.value = ratio.hidden ? 0 : snapshot.inputTokens / total;
+  const percent = Math.round(ratio.value * 100);
+  ratio.title = '输入 ' + percent + '% · 输出 ' + (100 - percent) + '%';
   byId('thread').textContent = snapshot.threadId || '等待会话元数据';
   byId('task').textContent = snapshot.taskId || '—';
   byId('last-update').textContent = snapshot.lastUpdatedAt === null ? '尚未收到用量'
@@ -107,9 +122,8 @@ function show(snapshot) {
   byId('warning').hidden = warnings.length === 0;
   byId('warning').textContent = warnings.join(' ');
   connection.textContent = snapshot.source.status === 'watching'
-    ? '已连接本机服务 · 正在读取所选会话' : snapshot.source.note;
+    ? '已连接本机服务 · 每秒刷新' : snapshot.source.note;
   connection.dataset.connected = String(snapshot.source.status === 'watching');
-  liquidGlass.invalidate();
 }
 
 if (!token) {

@@ -48,24 +48,24 @@ const MATERIALS = {
   card: {
     mode: 0, pad: 58,
     optics: [20, 0.0, 0.86, 7.5],      // refract px, dispersion, bend depth, bend curve
-    frost: [3.6, 0, 1.45, 0.0],        // frost sigma, bevel (runtime), saturation, tint thinning at rim
-    tint: [0.035, 0.039, 0.052, 0.44], // tint colour + how much it covers
+    frost: [5.8, 0, 1.32, 0.38],        // frost sigma, bevel (runtime), saturation, tint thinning at rim
+    tint: [0.028, 0.055, 0.12, 0.66], // tint colour + how much it covers
     light: [0.55, 0.75, 0.22, 0.16],   // rim, fresnel, top reflection, inner shading
     look: [0.34, 0, 0, 0],             // caustic, -, -, -
     edge: [1.0, 0.46, 0.9, 0.22],      // border width, border alpha, outline width, outline alpha
     shadow: [0.50, 36, 13, 0],         // opacity, softness, offset, -
-    swell: 0, pointerLight: 0.15, pointerRadius: 280,
+    swell: 0, pointerLight: 0.095, pointerRadius: 280,
   },
   pill: {
     mode: 1, pad: 36,
     optics: [17, 0.6, 0.0, 1.7],
     frost: [0.5, 0, 1.55, 0.55],
-    tint: [0.04, 0.045, 0.06, 0.28],
+    tint: [0.035, 0.06, 0.12, 0.55],
     light: [0.9, 1.0, 0.26, 0.15],
     look: [0.55, 0, 0, 0],
     edge: [1.0, 0.58, 0.8, 0.18],
     shadow: [0.42, 22, 9, 0],
-    swell: 1, pointerLight: 0.24, pointerRadius: 240,
+    swell: 1, pointerLight: 0.12, pointerRadius: 240,
   },
 };
 
@@ -81,7 +81,6 @@ void main() {
 const BACKDROP_FS = `#version 300 es
 precision highp float;
 uniform vec2 uRes;
-uniform float uTime;
 uniform vec2 uPointer;
 out vec4 outColor;
 
@@ -102,29 +101,32 @@ float fbm(vec2 p) {
   return s;
 }
 float blob(vec2 p, vec2 c, float r) { vec2 d = (p - c) / r; return exp(-dot(d, d)); }
-float ring(vec2 p, vec2 c, float r, float w) { return smoothstep(w, 0.0, abs(length(p - c) - r)); }
 
 void main() {
   vec2 uv = gl_FragCoord.xy / uRes;
   float aspect = uRes.x / uRes.y;
   vec2 p = vec2((uv.x - 0.5) * aspect, uv.y - 0.5) + uPointer * 0.05;
-  float t = uTime;
   vec3 col = vec3(0.008, 0.011, 0.020);
-  col += vec3(0.020, 0.028, 0.060) * smoothstep(1.05, 0.05, uv.y);
-  vec2 cMint = vec2(-0.36 * aspect + 0.10 * sin(t * 0.21), 0.09 + 0.08 * cos(t * 0.17));
-  vec2 cBlue = vec2( 0.34 * aspect + 0.12 * cos(t * 0.15), -0.02 + 0.10 * sin(t * 0.19));
-  vec2 cViolet = vec2( 0.05 * aspect + 0.16 * sin(t * 0.11 + 1.7), -0.29 + 0.05 * cos(t * 0.23));
-  vec2 cAmber = vec2(-0.24 * aspect + 0.14 * cos(t * 0.13 + 0.4), -0.27 + 0.06 * sin(t * 0.27));
+  col += vec3(0.020, 0.028, 0.060) * (1.0 - smoothstep(0.05, 1.05, uv.y));
+  vec2 cMint = vec2(-0.36 * aspect, 0.17);
+  vec2 cBlue = vec2(0.34 * aspect + 0.12, -0.02);
+  vec2 cViolet = vec2(0.05 * aspect + 0.16, -0.24);
+  vec2 cAmber = vec2(-0.24 * aspect + 0.13, -0.27);
   col += vec3(0.20, 0.95, 0.66) * blob(p, cMint, 0.36) * 0.52;
   col += vec3(0.22, 0.50, 1.00) * blob(p, cBlue, 0.40) * 0.44;
   col += vec3(0.56, 0.36, 0.98) * blob(p, cViolet, 0.34) * 0.38;
   col += vec3(1.00, 0.62, 0.30) * blob(p, cAmber, 0.30) * 0.24;
-  // Thin ribbons and rings give the rim something legible to bend.
-  float r1 = ring(vec2(p.x + 0.03 * sin(t * 0.3 + p.y * 5.0), p.y), cBlue, 0.30 + 0.02 * sin(t * 0.4), 0.010);
-  float r2 = ring(p, cMint, 0.24 + 0.015 * cos(t * 0.33), 0.008);
-  col += vec3(0.64, 0.86, 1.0) * r1 * 0.26;
-  col += vec3(0.66, 1.0, 0.86) * r2 * 0.24;
-  float streak = fbm(p * vec2(1.6, 4.2) + vec2(t * 0.06, 0.0));
+  // Overlapping folds in the backdrop make displacement at the edge visible.
+  float a = p.x * 3.7;
+  vec3 silk = mix(vec3(0.04, 0.88, 0.86), vec3(0.53, 0.41, 1.0), uv.x);
+  for (int i = 0; i < 3; ++i) {
+    float layer = float(i);
+    float d = p.y - 0.19 * cos(a + layer * 1.15) + 0.13 * layer - 0.04;
+    float fold = exp(-abs(d) * 15.0) * smoothstep(-0.02, 0.012, d);
+    float glint = exp(-abs(d) * 170.0);
+    col = col * (1.0 - 0.28 * exp(-abs(d) * 13.0)) + silk * (0.44 * fold + 0.30 * glint);
+  }
+  float streak = fbm(p * vec2(1.6, 4.2));
   col += vec3(0.30, 0.42, 0.70) * smoothstep(0.58, 0.80, streak) * 0.12;
   vec2 v = uv - 0.5;
   col *= 1.0 - dot(v, v) * 0.55;
@@ -383,13 +385,13 @@ function createEngine() {
 
   let cssW = 0, cssH = 0, dpr = 1, W = 1, H = 1;
   let backTex = null, backFbo = null, backW = 1, backH = 1, backScale = 0.8;
-  let time = 0, last = 0, lastPaint = -1e9, dirty = true, raf = 0;
+  let last = 0, dirty = true, raf = 0, lost = false;
   let reducedNow = reduced;
 
   function resize() {
     dpr = clamp(window.devicePixelRatio || 1, 1, 2);
-    cssW = Math.max(1, window.innerWidth);
-    cssH = Math.max(1, window.innerHeight);
+    cssW = Math.max(1, canvas.clientWidth);
+    cssH = Math.max(1, canvas.clientHeight);
     W = canvas.width = Math.round(cssW * dpr);
     H = canvas.height = Math.round(cssH * dpr);
     backW = Math.max(320, Math.round(cssW * 0.8));
@@ -454,8 +456,8 @@ function createEngine() {
     gl.disable(gl.BLEND);
     gl.useProgram(backdrop.p);
     gl.uniform2f(backdrop.u.uRes, backW, backH);
-    gl.uniform1f(backdrop.u.uTime, time);
-    gl.uniform2f(backdrop.u.uPointer, pointer.active ? (pointer.x / cssW) * 2 - 1 : 0, pointer.active ? (pointer.y / cssH) * 2 - 1 : 0);
+    const parallax = pointer.active && !reducedNow;
+    gl.uniform2f(backdrop.u.uPointer, parallax ? pointer.x / cssW - 0.5 : 0, parallax ? pointer.y / cssH - 0.5 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindTexture(gl.TEXTURE_2D, backTex);
     gl.generateMipmap(gl.TEXTURE_2D);
@@ -544,59 +546,64 @@ function createEngine() {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
+  // No background clock. Schedule one frame per invalidation, then only
+  // while a spring is moving. Reuse the backdrop mipmaps during settling.
   function frame(now) {
-    raf = requestAnimationFrame(frame);
-    if (document.hidden) { last = now; return; }
+    raf = 0;
+    if (document.hidden || lost) return;
     const dt = last ? Math.min((now - last) / 1000, 1 / 20) : 1 / 60;
-    last = now;
     reducedNow = REDUCED.matches;
-    if (!reducedNow) time += dt;
-    if (dirty) measure();
+    if (dirty) {
+      if (canvas.clientWidth !== cssW || canvas.clientHeight !== cssH) resize();
+      measure();
+      drawBackdrop();
+      dirty = false;
+    }
     const moving = step(dt, reducedNow);
-    // With reduced motion the backdrop stands still and frames are drawn only when something changed.
-    const live = !reducedNow;
-    if (!dirty && !moving && (!live || now - lastPaint < 30)) return;
-    drawBackdrop();
     drawPresent();
     for (const it of items) drawGlassItem(it, reducedNow);
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.BLEND);
-    dirty = false;
-    lastPaint = now;
+    last = moving ? now : 0;
+    if (moving) raf = requestAnimationFrame(frame);
   }
 
-  function invalidate() { dirty = true; }
-  // A hidden tab pauses rAF, so the browser may drop the last presented WebGL frame.
-  // Redraw once the page becomes visible again instead of showing a stale buffer.
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) return;
-    last = 0;
+  function invalidate() {
     dirty = true;
-    if (!raf) raf = requestAnimationFrame(frame);
-  });
-
-  window.addEventListener('resize', () => { resize(); dirty = true; }, { passive: true });
-  window.addEventListener('scroll', () => { dirty = true; }, { passive: true });
+    if (!raf && !document.hidden && !lost) raf = requestAnimationFrame(frame);
+  }
+  const stop = () => {
+    lost = true;
+    cancelAnimationFrame(raf);
+    document.documentElement.dataset.glass = 'fallback';
+  };
+  canvas.addEventListener('webglcontextlost', stop);
+  document.addEventListener('visibilitychange', invalidate);
+  window.addEventListener('resize', () => { if (!lost) { resize(); invalidate(); } }, { passive: true });
+  window.addEventListener('scroll', invalidate, { passive: true });
   window.addEventListener('pointermove', e => {
+    if (REDUCED.matches) return;
     pointer.x = e.clientX; pointer.y = e.clientY;
     pointer.active = e.pointerType !== 'touch';
-    dirty = true;
+    invalidate();
   }, { passive: true });
   window.addEventListener('pointerdown', e => {
     pointer.x = e.clientX; pointer.y = e.clientY;
-    pointer.down = true; dirty = true;
+    pointer.down = true; invalidate();
   }, { passive: true });
-  const release = () => { if (pointer.down) { pointer.down = false; dirty = true; } };
+  const release = () => { if (pointer.down) { pointer.down = false; invalidate(); } };
   window.addEventListener('pointerup', release, { passive: true });
   window.addEventListener('pointercancel', release, { passive: true });
-  document.documentElement.addEventListener('pointerleave', () => { pointer.active = false; dirty = true; });
-  window.addEventListener('blur', () => { pointer.active = false; pointer.down = false; dirty = true; });
-  REDUCED.addEventListener('change', () => { dirty = true; });
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { dirty = true; });
-
+  const leave = () => { pointer.active = false; pointer.down = false; invalidate(); };
+  document.documentElement.addEventListener('pointerleave', leave);
+  window.addEventListener('blur', leave);
+  REDUCED.addEventListener('change', leave);
+  const observer = new ResizeObserver(invalidate);
+  for (const it of items) observer.observe(it.el);
+  observer.observe(document.querySelector('.dashboard'));
+  observer.observe(document.getElementById('connection'));
   resize();
-  measure();
-  raf = requestAnimationFrame(frame);
+  invalidate();
 
   return {
     supported: true,
@@ -616,9 +623,9 @@ function createEngine() {
       it.glowAt.r = Math.max(h.width, h.height) * 0.75;
       if (reducedNow) return;
       it.glow.x = 1.15; it.glow.v = 0;
-      dirty = true;
+      invalidate();
     },
-    destroy() { cancelAnimationFrame(raf); },
+    destroy() { observer.disconnect(); stop(); },
   };
 }
 

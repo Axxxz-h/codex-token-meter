@@ -37,11 +37,33 @@ test('native bubble renders verified counters without relying on PowerShell scri
   assert.equal(data.InputCountText, '100');
   assert.equal(data.OutputCountText, '20');
   assert.equal(data.ThreadId, THREAD);
+  assert.equal(data.TokenTotal, '120 tokens');
+  assert.equal(data.UsageVisible, true);
+  assert.equal(data.InputWeight, 100);
+  assert.equal(data.OutputWeight, 20);
+  assert.equal(data.ExpandedAngle, 180);
+  assert.equal(data.CollapsedAngle, 0);
+  assert.equal(data.LensRendered, !data.HighContrast);
   assert.ok(data.ExpandedHeight > data.CollapsedHeight);
   assert.equal(data.DetailsFit, true, 'Expanded details must fit without clipping');
   await assert.rejects(fetch('http://127.0.0.1:' + data.BackendPort + '/api/state', {
     signal: AbortSignal.timeout(2000),
   }), 'The native window must stop the backend process it owns');
+});
+
+test('native bubble leaves the distribution empty while waiting for a snapshot', {
+  skip: process.platform !== 'win32', timeout: 30000,
+}, async t => {
+  const file = join(await temporaryDirectory(t), 'rollout.jsonl');
+  await writeFile(file, lines(sessionRecords().slice(0, 2)));
+  const result = spawnSync(process.execPath, [
+    join(root, 'scripts/launch-bubble.mjs'), '--check', '--session-file', file,
+  ], { cwd: root, encoding: 'utf8', timeout: 25000, windowsHide: true });
+  assert.equal(result.status, 0, result.stderr);
+  const data = JSON.parse(result.stdout.trim());
+  assert.equal(data.UsageVisible, false);
+  assert.equal(data.TokenTotal, '');
+  assert.equal(data.DetailsFit, true);
 });
 
 test('native launcher rejects conflicting session tracking modes', {
