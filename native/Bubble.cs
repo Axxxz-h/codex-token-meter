@@ -5,6 +5,8 @@ using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
@@ -520,6 +522,10 @@ namespace CodexTokenMeter
             {
                 AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever
             };
+            // Only the small task indicator needs a continuous clock. Keep the
+            // interactive springs on the display's normal rendering cadence.
+            Timeline.SetDesiredFrameRate(breathe, 30);
+            Timeline.SetDesiredFrameRate(grow, 30);
             statusDot.BeginAnimation(UIElement.OpacityProperty, breathe);
             if (statusDotScale != null)
             {
@@ -546,6 +552,36 @@ namespace CodexTokenMeter
                 return;
             }
             EnsureMotion();
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr handle, IntPtr after, int x, int y, int w, int h, uint flags);
+
+        private bool dragging;
+        private Point dragOrigin, pointerOrigin;
+        private IntPtr dragHandle;
+        private double thresholdX, thresholdY;
+
+        private void StartDrag(Point screenPoint)
+        {
+            dragHandle = new WindowInteropHelper(Window).Handle;
+            dragOrigin = Window.PointToScreen(new Point());
+            pointerOrigin = screenPoint;
+            Matrix dpi = PresentationSource.FromVisual(Window).CompositionTarget.TransformToDevice;
+            thresholdX = SystemParameters.MinimumHorizontalDragDistance * dpi.M11;
+            thresholdY = SystemParameters.MinimumVerticalDragDistance * dpi.M22;
+            dragging = false;
+        }
+
+        private void MoveDrag(Point screenPoint)
+        {
+            Vector delta = screenPoint - pointerOrigin;
+            if (!dragging && Math.Abs(delta.X) < thresholdX && Math.Abs(delta.Y) < thresholdY) return;
+            dragging = true;
+            Point destination = dragOrigin + delta;
+            const uint NoSize = 1, NoZOrder = 4, NoActivate = 16;
+            SetWindowPos(dragHandle, IntPtr.Zero, (int)Math.Round(destination.X),
+                (int)Math.Round(destination.Y), 0, 0, NoSize | NoZOrder | NoActivate);
         }
 
         private void ConfigureInteractions()
@@ -583,36 +619,37 @@ namespace CodexTokenMeter
                 if (e.Key == Key.Space || e.Key == Key.Enter) { ToggleDetails(); e.Handled = true; }
                 else if (e.Key == Key.Escape && expanded) { ToggleDetails(); e.Handled = true; }
             };
-            // A click must not enter the modal Win32 move loop. Capture the
-            // pointer until release, and hand off only a deliberate drag.
-            Point start = new Point();
+            // Keep capture for the entire gesture. The system move loop draws a
+            // rectangular preview of the transparent HWND when full drag is off.
             shell.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
             {
                 Grid header = Control<Grid>("Header");
                 if (!header.IsMouseOver && reveal.V == 0) return;
                 header.Focus();
-                start = e.GetPosition(Window);
+                StartDrag(Window.PointToScreen(e.GetPosition(Window)));
                 pointerDown = shell.CaptureMouse();
                 EnsureMotion();
                 e.Handled = true;
             };
-            shell.LostMouseCapture += delegate { pointerDown = false; EnsureMotion(); };
+            shell.LostMouseCapture += delegate {
+                pointerDown = false;
+                dragging = false;
+                EnsureMotion();
+            };
             shell.MouseMove += delegate(object sender, MouseEventArgs e)
             {
                 if (!shell.IsMouseCaptured || e.LeftButton != MouseButtonState.Pressed) return;
-                Vector delta = e.GetPosition(Window) - start;
-                if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
-                    Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-                shell.ReleaseMouseCapture();
-                try { Window.DragMove(); }
-                catch (InvalidOperationException) { return; }
-                FitHost();
+                MoveDrag(Window.PointToScreen(e.GetPosition(Window)));
+                e.Handled = true;
             };
             shell.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e)
             {
                 if (!shell.IsMouseCaptured) return;
+                MoveDrag(Window.PointToScreen(e.GetPosition(Window)));
+                bool moved = dragging;
                 shell.ReleaseMouseCapture();
-                ToggleDetails();
+                if (moved) FitHost();
+                else ToggleDetails();
                 e.Handled = true;
             };
             Window.Closed += delegate { Dispose(); };

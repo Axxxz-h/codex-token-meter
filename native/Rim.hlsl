@@ -4,6 +4,8 @@ sampler2D outside : register(s1);
 float2 size : register(c0);
 float2 sampledSize : register(c1); // zero when local sampling is off
 
+float2 uvScale : register(c2); // occupied part of the reusable texture
+
 float4 main(float2 uv : TEXCOORD) : COLOR
 {
     float2 p = (uv - 0.5) * size;
@@ -28,8 +30,8 @@ float4 main(float2 uv : TEXCOORD) : COLOR
     float2 extent = max(prev * 0.5 - 34, 0);
     float2 ratio = saturate(abs(p) / max(straight, 0.001));
     float2 mapped = sign(p) * (ratio * extent + corner);
-    float2 base = 0.5 + mapped / (prev + 24);
-    float2 normal = n / (prev + 24);
+    float2 base = (0.5 + mapped / (prev + 24)) * uvScale;
+    float2 normal = n / (prev + 24) * uvScale;
     float3 rgb = float3(tex2Dlod(outside, float4(base + normal * offset.r, 0, 0)).r,
                         tex2Dlod(outside, float4(base + normal * offset.g, 0, 0)).g,
                         tex2Dlod(outside, float4(base + normal * offset.b, 0, 0)).b);

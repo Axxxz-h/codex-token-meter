@@ -104,12 +104,12 @@ namespace CodexTokenMeter
                 catch (Exception) { effect = null; }
             }
             shell.SizeChanged += delegate {
-                if (sampler != null && Math.Abs(shell.ActualHeight - 68) > 1 &&
-                    Math.Abs(shell.ActualHeight - 248) > 1) sampler.Resizing();
+                if (sampler != null) sampler.GeometryChanged();
                 if (effect != null) effect.Resize(shell.ActualWidth, shell.ActualHeight);
                 else if (check || shell.ActualHeight == 68 || shell.ActualHeight == 248) PaintLens();
             };
-            window.LocationChanged += delegate { if (sampler != null) sampler.Request(); };
+            shell.RenderTransform.Changed += delegate { if (sampler != null) sampler.GeometryChanged(); };
+            window.LocationChanged += delegate { if (sampler != null) sampler.GeometryChanged(); };
         }
 
         public void Dispose()

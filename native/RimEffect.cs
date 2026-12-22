@@ -19,6 +19,10 @@ namespace CodexTokenMeter
             "SampledSize", typeof(Point), typeof(RimEffect),
             new UIPropertyMetadata(new Point(0, 0), PixelShaderConstantCallback(1)));
 
+        private static readonly DependencyProperty UvScale = DependencyProperty.Register(
+            "UvScale", typeof(Point), typeof(RimEffect),
+            new UIPropertyMetadata(new Point(1, 1), PixelShaderConstantCallback(2)));
+
         public RimEffect(PixelShader program)
         {
             PixelShader = program;
@@ -26,15 +30,17 @@ namespace CodexTokenMeter
             UpdateShaderValue(Outside);
             UpdateShaderValue(Dimensions);
             UpdateShaderValue(SampledSize);
+            UpdateShaderValue(UvScale);
         }
         public void Resize(double width, double height)
         {
             SetValue(Dimensions, new Point(width, height));
         }
-        public void SetBand(Brush brush, double width = 0, double height = 0)
+        public void SetBand(Brush brush, double width = 0, double height = 0, double u = 1, double v = 1)
         {
             SetValue(Outside, brush ?? Effect.ImplicitInput);
             SetValue(SampledSize, new Point(width, height));
+            SetValue(UvScale, new Point(u, v));
         }
 
         // Compile only the embedded shader, once. No SDK, shader cache or external include files.

@@ -78,7 +78,12 @@ namespace CodexTokenMeter
         private readonly RimEffect effect;
         private readonly DispatcherTimer refresh = new DispatcherTimer(DispatcherPriority.Background);
         private readonly Stopwatch clock = Stopwatch.StartNew();
-        private long lastRead = -1000, resumeAt;
+        private readonly DispatcherTimer follow = new DispatcherTimer(DispatcherPriority.Render);
+        private const int FrameInterval = 16;
+        private long lastRead = -1000;
+        private bool pending;
+        private int lastW, lastH;
+        private ImageBrush brush;
         private bool busy, stopped;
         private byte[] buffer, previous;
         private double previousWidth, previousHeight;
@@ -87,12 +92,17 @@ namespace CodexTokenMeter
         public bool HasFrame { get { return texture != null; } }
         public event Action<bool> AvailabilityChanged;
 
-        // The shader reprojects the last rim during rapid expansion. Don't
-        // allocate and upload a differently sized texture on each layout pass.
-        public void Resizing()
+        // Keep at most one read in flight and one trailing request. Read the
+        // latest screen bounds after WPF has arranged the new size. Never cancel
+        // a completed frame just because the spring advanced in the meantime.
+        public void GeometryChanged()
         {
-            resumeAt = clock.ElapsedMilliseconds + 48;
-            revision++;
+            if (stopped) return;
+            pending = true;
+            if (busy || follow.IsEnabled) return;
+            int delay = (int)Math.Max(0, FrameInterval - (clock.ElapsedMilliseconds - lastRead));
+            follow.Interval = TimeSpan.FromMilliseconds(delay);
+            follow.Start();
         }
 
         public EdgeSampler(Border shell, RimEffect effect)
@@ -101,6 +111,7 @@ namespace CodexTokenMeter
             this.effect = effect;
             refresh.Interval = TimeSpan.FromMilliseconds(100);
             refresh.Tick += delegate { Request(); };
+            follow.Tick += delegate { follow.Stop(); Request(); };
             refresh.Start();
         }
 
@@ -112,6 +123,7 @@ namespace CodexTokenMeter
             {
                 effect.SetBand(null);
                 texture = null;
+                brush = null;
                 if (AvailabilityChanged != null) AvailabilityChanged(false);
             }
         }
@@ -125,8 +137,15 @@ namespace CodexTokenMeter
 
         public async void Request()
         {
-            if (stopped || busy || clock.ElapsedMilliseconds < resumeAt || !shell.IsVisible || shell.ActualHeight < 1 ||
-                clock.ElapsedMilliseconds - lastRead < 16 || PresentationSource.FromVisual(shell) == null) return;
+            if (stopped || busy || !shell.IsVisible || shell.ActualHeight < 1 ||
+                PresentationSource.FromVisual(shell) == null) return;
+            if (clock.ElapsedMilliseconds - lastRead < FrameInterval)
+            {
+                if (pending) GeometryChanged();
+                return;
+            }
+            follow.Stop();
+            pending = false;
             Point p = shell.PointToScreen(new Point(0, 0));
             Point end = shell.PointToScreen(new Point(shell.ActualWidth, shell.ActualHeight));
             double scale = (end.X - p.X) / shell.ActualWidth;
@@ -143,7 +162,7 @@ namespace CodexTokenMeter
             busy = true;
             try
             {
-                bool resize = texture == null || texture.PixelWidth != w || texture.PixelHeight != h;
+                bool resize = texture == null || lastW != w || lastH != h;
                 bool compare = !resize && previousWidth == width && previousHeight == height;
                 bool changed = true;
                 bool ok = await Task.Run(() => {
@@ -155,13 +174,20 @@ namespace CodexTokenMeter
                 if (!ok) { Invalidate(); return; }
                 if (!changed) return;
                 bool first = texture == null;
-                if (resize)
+                // Reserve enough pixels for the expanded pane and its hover
+                // transform once. Upload only the part occupied by this frame.
+                if (texture == null || texture.PixelWidth < w || texture.PixelHeight < h)
                 {
-                    texture = new WriteableBitmap(w, h, 96, 96, PixelFormats.Bgr32, null);
+                    int capacityW = Math.Max(w, (int)Math.Ceiling(340 * scale));
+                    int capacityH = Math.Max(h, (int)Math.Ceiling(300 * scale));
+                    texture = new WriteableBitmap(capacityW, capacityH, 96, 96, PixelFormats.Bgr32, null);
+                    brush = new ImageBrush(texture) { Stretch = Stretch.Fill };
                 }
                 texture.WritePixels(new Int32Rect(0, 0, w, h), buffer, w*4, 0);
-                if (resize || width != previousWidth || height != previousHeight)
-                    effect.SetBand(new ImageBrush(texture) { Stretch = Stretch.Fill }, width, height);
+                if (!compare)
+                    effect.SetBand(brush, width, height, (double)w / texture.PixelWidth, (double)h / texture.PixelHeight);
+                lastW = w;
+                lastH = h;
                 previousWidth = width;
                 previousHeight = height;
                 byte[] spare = previous;
@@ -174,6 +200,7 @@ namespace CodexTokenMeter
             {
                 if (buffer != null) Array.Clear(buffer, 0, buffer.Length);
                 busy = false;
+                if (pending) GeometryChanged();
             }
         }
 
@@ -181,6 +208,7 @@ namespace CodexTokenMeter
         {
             stopped = true;
             refresh.Stop();
+            follow.Stop();
             Invalidate();
         }
     }
