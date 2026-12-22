@@ -8,6 +8,9 @@ const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 const executable = join(root, 'dist', 'CodexTokenMeter-' + manifest.version + '.exe');
 const source = join(root, 'native', 'Bubble.cs');
 const glass = join(root, 'native', 'Glass.cs');
+const effect = join(root, 'native', 'RimEffect.cs');
+const sampler = join(root, 'native', 'EdgeSampler.cs');
+const shader = join(root, 'native', 'Rim.hlsl');
 const xaml = join(root, 'native', 'bubble.xaml');
 
 async function main() {
@@ -24,7 +27,7 @@ async function main() {
   }
   if (!framework) throw new Error('The Windows .NET Framework compiler is unavailable.');
   const binaryTime = await stat(executable).then(info => info.mtimeMs, () => 0);
-  const inputTime = Math.max((await stat(glass)).mtimeMs, (await stat(source)).mtimeMs, (await stat(xaml)).mtimeMs);
+  const inputTime = Math.max(...await Promise.all([source, glass, effect, sampler, shader, xaml].map(async f => (await stat(f)).mtimeMs)));
   if (inputTime > binaryTime) {
     await mkdir(dirname(executable), { recursive: true });
     const lock = join(dirname(executable), '.CodexTokenMeter-build.lock');
@@ -50,7 +53,8 @@ async function main() {
     const build = spawnSync(join(framework, 'csc.exe'), [
       '/nologo', '/target:winexe', '/optimize+', '/codepage:65001', '/utf8output',
       '/out:' + executable, '/resource:' + xaml + ',CodexTokenMeter.Bubble.xaml',
-      ...references, source, glass,
+      '/resource:' + shader + ',TokenMeter.Rim.hlsl',
+      ...references, source, glass, effect, sampler,
     ], { cwd: root, encoding: 'utf8', timeout: 30000, windowsHide: true });
     if (build.status !== 0) {
       throw new Error(build.stdout || build.stderr || String(build.error));

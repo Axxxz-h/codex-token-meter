@@ -4,7 +4,7 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" Topmost="True" ShowActivated="False" ShowInTaskbar="False"
         FontFamily="Microsoft YaHei UI" Foreground="{DynamicResource TextPrimary}"
-        UseLayoutRounding="True" SnapsToDevicePixels="True">
+        UseLayoutRounding="False" SnapsToDevicePixels="False">
   <Window.Resources>
     <SolidColorBrush x:Key="TextPrimary" Color="#0D2033"/>
     <SolidColorBrush x:Key="TextSecondary" Color="#182534"/>
@@ -15,8 +15,8 @@
       <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
     </Style>
   </Window.Resources>
-  <Grid>
-    <Border x:Name="Shell" Margin="12" CornerRadius="34" Background="#1AFFFFFF"
+  <Canvas>
+    <Border x:Name="Shell" Canvas.Right="12" Canvas.Bottom="12" Width="256" Height="68" CornerRadius="34" Background="#1AFFFFFF"
             RenderTransformOrigin="0.5,0.5">
       <Border.RenderTransform>
         <ScaleTransform x:Name="ShellScale" ScaleX="1" ScaleY="1"/>
@@ -80,7 +80,7 @@
               </Path>
             </Border>
           </Grid>
-          <StackPanel x:Name="Details" Visibility="Collapsed" Margin="0,14,0,0">
+          <StackPanel x:Name="Details" Width="260" HorizontalAlignment="Left" Visibility="Collapsed" Margin="0,14,0,0">
             <StackPanel.RenderTransform>
               <TranslateTransform x:Name="DetailsShift" Y="0"/>
             </StackPanel.RenderTransform>
@@ -119,5 +119,5 @@
         </Grid>
       </Grid>
     </Border>
-  </Grid>
+  </Canvas>
 </Window>

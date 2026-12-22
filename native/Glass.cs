@@ -27,7 +27,49 @@ namespace CodexTokenMeter
             catch (FormatException) { return false; }
         }
 
-        public Glass(Window window, Border shell)
+        private RimEffect effect;
+        private EdgeSampler sampler;
+        private const string Settings = @"HKEY_CURRENT_USER\Software\CodexTokenMeter";
+        internal bool Active { get { return sampler != null && sampler.HasFrame; } }
+        internal bool Supported { get { return effect != null; } }
+
+        public void SetLive(bool enabled)
+        {
+            if (enabled && effect != null && sampler == null)
+            {
+                sampler = new EdgeSampler(shell, effect);
+                sampler.AvailabilityChanged += OnAvailabilityChanged;
+                sampler.Request();
+            }
+            if (!enabled && sampler != null) { sampler.Dispose(); sampler = null; }
+        }
+
+        private void OnAvailabilityChanged(bool live)
+        {
+            if (window.IsLoaded)
+                window.Title = live ? "Codex Token Meter · 桌面折射" : "Codex Token Meter";
+        }
+
+        public MenuItem LiveMenu()
+        {
+            MenuItem item = new MenuItem {
+                Header = "桌面折射（本地采样边缘）", IsCheckable = true, IsEnabled = Supported,
+                ToolTip = "仅采样气泡外沿，不保存、不上传。关闭后使用模拟光带。"
+            };
+            if (!Supported) return item;
+            try { item.IsChecked = Object.Equals(Registry.GetValue(Settings, "LiveRim", 0), 1); }
+            catch (System.Security.SecurityException) { }
+            catch (UnauthorizedAccessException) { }
+            SetLive(item.IsChecked);
+            item.Click += delegate {
+                SetLive(item.IsChecked);
+                try { Registry.SetValue(Settings, "LiveRim", item.IsChecked ? 1 : 0); }
+                catch (Exception) { item.ToolTip = "无法保存偏好，本次启动期间有效。"; }
+            };
+            return item;
+        }
+
+        public Glass(Window window, Border shell, bool check)
         {
             this.window = window;
             this.shell = shell;
@@ -51,7 +93,29 @@ namespace CodexTokenMeter
                 ColorResource("Divider", "#36FFFFFF");
                 ColorResource("Segment", "#92C1FF");
             }
-            shell.SizeChanged += delegate { PaintLens(); };
+            if (!check && RenderCapability.IsPixelShaderVersionSupported(3, 0))
+            {
+                try
+                {
+                    effect = new RimEffect(RimEffect.Compile());
+                    lens.Background = Brushes.Transparent;
+                    lens.Effect = effect;
+                }
+                catch (Exception) { effect = null; }
+            }
+            shell.SizeChanged += delegate {
+                if (sampler != null && Math.Abs(shell.ActualHeight - 68) > 1 &&
+                    Math.Abs(shell.ActualHeight - 248) > 1) sampler.Resizing();
+                if (effect != null) effect.Resize(shell.ActualWidth, shell.ActualHeight);
+                else if (check || shell.ActualHeight == 68 || shell.ActualHeight == 248) PaintLens();
+            };
+            window.LocationChanged += delegate { if (sampler != null) sampler.Request(); };
+        }
+
+        public void Dispose()
+        {
+            if (sampler != null) sampler.AvailabilityChanged -= OnAvailabilityChanged;
+            SetLive(false);
         }
 
         private void ColorResource(string key, string color)

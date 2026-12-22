@@ -45,6 +45,8 @@ test('native bubble renders verified counters without relying on PowerShell scri
   assert.equal(data.CollapsedAngle, 0);
   assert.equal(data.LensRendered, !data.HighContrast);
   assert.equal(data.TransparentWindow, true);
+  assert.equal(data.ShaderReady, true);
+  assert.equal(data.SamplingDuringCheck, false);
   if (!data.HighContrast) {
     assert.deepEqual(data.RestingAlpha, [26, 26, 26]);
     assert.deepEqual(data.CollapsedAlpha, data.RestingAlpha);

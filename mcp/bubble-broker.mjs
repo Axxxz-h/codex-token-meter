@@ -44,8 +44,8 @@ function waitForReady(child) {
 
 function launchBubble() {
   const binaryTime = file(executable)?.mtimeMs || 0;
-  const inputTime = Math.max(file(join(root, 'native', 'Bubble.cs'))?.mtimeMs || 0,
-    file(join(root, 'native', 'bubble.xaml'))?.mtimeMs || 0);
+  const inputTime = Math.max(...['Bubble.cs', 'Glass.cs', 'EdgeSampler.cs', 'RimEffect.cs', 'Rim.hlsl', 'bubble.xaml']
+    .map(name => file(join(root, 'native', name))?.mtimeMs || 0));
   if (!binaryTime || inputTime > binaryTime) {
     const build = spawnSync(process.execPath, [join(root, 'scripts', 'launch-bubble.mjs'), '--build'], {
       cwd: root, encoding: 'utf8', timeout: 30000, windowsHide: true,

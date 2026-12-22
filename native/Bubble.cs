@@ -5,7 +5,6 @@ using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
@@ -15,7 +14,6 @@ using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -124,18 +122,17 @@ namespace CodexTokenMeter
             public void Set(double value) { X = value; V = 0; }
             public bool Step(double target, double omega, double zeta, double dt)
             {
-                // Long frames during resize must not destabilize the stiff pointer spring.
-                int steps = Math.Max(1, (int)Math.Ceiling(dt * 90));
-                double h = dt / steps;
-                for (int i = 0; i < steps; i++)
-                {
-                    double accel = omega * omega * (target - X) - 2.0 * zeta * omega * V;
-                    V += accel * h;
-                    X += V * h;
-                }
-                // Snap early: the last 0.02px is invisible and only stretches the animation tail.
-                double tolerance = Math.Max(0.02, Math.Abs(target) * 0.0005);
-                if (Math.Abs(target - X) < tolerance && Math.Abs(V) < 0.4) { X = target; V = 0; return false; }
+                if (X == target && V == 0) return false;
+                // Analytic damped oscillator. Preserve velocity on reversal and
+                // integrate the same trajectory at 60, 120 and irregular frame rates.
+                double d = X - target, decay = omega * zeta;
+                double wd = omega * Math.Sqrt(Math.Max(0, 1 - zeta * zeta));
+                double c = Math.Cos(wd * dt), s = wd < 1e-6 ? dt : Math.Sin(wd * dt) / wd;
+                double e = Math.Exp(-decay * dt);
+                X = target + e * (d * c + (V + decay * d) * s);
+                V = e * (V * c - (omega * omega * d + decay * V) * s);
+                double tolerance = 0.001;
+                if (Math.Abs(target - X) < tolerance && Math.Abs(V) < 0.02) { X = target; V = 0; return false; }
                 return true;
             }
         }
@@ -157,22 +154,18 @@ namespace CodexTokenMeter
 
         private Glass glass;
         private readonly Spring lightX = new Spring(24), lightY = new Spring(0);
-        private readonly Spring winW = new Spring(280), winH = new Spring(92);
+        private readonly Spring reveal = new Spring(0);
         private readonly Spring hoverX = new Spring(0), hoverY = new Spring(0), press = new Spring(0);
         private readonly Spring outputBump = new Spring(0), totalBump = new Spring(0);
-        private readonly Spring chevron = new Spring(0);
-        private readonly Spring detailsFade = new Spring(0), detailsLift = new Spring(0);
         private bool motionHooked;
         private TimeSpan lastRender = TimeSpan.MinValue;
-        private IntPtr hwnd;
-        private double dpiScale = 1.0;
         private Border shell;
         private ScaleTransform shellScale;
         private RotateTransform chevronRotate;
         private TranslateTransform detailsShift;
         private Ellipse statusDot;
         private ScaleTransform statusDotScale;
-        private double targetWidth = 280, targetHeight = 92, anchorRight, anchorBottom;
+        private double insetX = 12, insetY = 12;
         private double pointerX = 0.5, pointerY = 0.15;
         private bool pointerInside, pointerDown, breathing;
         private string lastOutputRate, lastTotalRate;
@@ -240,14 +233,13 @@ namespace CodexTokenMeter
                 if (resource == null) throw new InvalidOperationException("原生气泡界面资源缺失。");
                 Window = (Window)XamlReader.Load(resource);
             }
+            // Reserve the largest surface once. Pixels outside Shell stay fully
+            // transparent and are click-through on the layered HWND.
+            if (!options.Check) { Window.Width = 312; Window.Height = 272; }
             Window.Left = SystemParameters.WorkArea.Right - Window.Width - 20;
             Window.Top = SystemParameters.WorkArea.Bottom - Window.Height - 20;
-            winW.Set(Window.Width);
-            winH.Set(Window.Height);
-            anchorRight = Window.Left + Window.Width;
-            anchorBottom = Window.Top + Window.Height;
             CacheLayers();
-            glass = new Glass(Window, shell);
+            glass = new Glass(Window, shell, options.Check);
             if (options.ParentProcessId > 0)
             {
                 try { parentProcess = Process.GetProcessById(options.ParentProcessId); }
@@ -404,11 +396,13 @@ namespace CodexTokenMeter
             RenderingEventArgs args = e as RenderingEventArgs;
             if (args != null)
             {
-                if (lastRender == TimeSpan.MinValue) lastRender = args.RenderingTime;
+                if (lastRender == TimeSpan.MinValue) lastRender = args.RenderingTime - TimeSpan.FromMilliseconds(5);
                 double seconds = (args.RenderingTime - lastRender).TotalSeconds;
                 if (seconds <= 0.0005) return;
                 lastRender = args.RenderingTime;
-                dt = Math.Min(seconds, 1.0 / 20.0);
+                // A delayed frame should lengthen the gesture slightly instead of
+                // skipping a large section of the visible arc to catch up.
+                dt = Math.Min(seconds, 1.0 / 48.0);
             }
             if (!StepMotion(dt)) StopMotionHook();
         }
@@ -424,10 +418,9 @@ namespace CodexTokenMeter
         private bool StepMotion(double dt)
         {
             bool moving = false;
-            double oldWidth = winW.X, oldHeight = winH.X;
-            moving |= winW.Step(targetWidth, 19, 0.92, dt);
-            moving |= winH.Step(targetHeight, 19, 0.92, dt);
-            if (moving || winW.X != oldWidth || winH.X != oldHeight) ApplyGeometry();
+            double old = reveal.X;
+            moving |= reveal.Step(expanded ? 1 : 0, 13.5, 1, dt);
+            if (old != reveal.X) ApplyGeometry();
             bool over = pointerInside && OverShell;
             moving |= hoverX.Step(over ? 1 : 0, 18, 0.72, dt);
             moving |= hoverY.Step(over ? 1 : 0, 15, 0.7, dt);
@@ -436,10 +429,6 @@ namespace CodexTokenMeter
             moving |= lightY.Step(over ? pointerY * 100 : 0, 24, 0.94, dt);
             moving |= UpdatePulse("OutputRate", outputBump, dt);
             moving |= UpdatePulse("TotalRate", totalBump, dt);
-            moving |= chevron.Step(expanded ? 180 : 0, 18, 0.85, dt);
-            moving |= detailsFade.Step(expanded ? 1 : 0, 19, 0.95, dt);
-            moving |= detailsLift.Step(expanded ? 0 : 1, 17, 0.9, dt);
-
             double sx = hoverX.X - press.X * 1.9;
             double sy = hoverY.X - press.X * 1.8;
             if (shellScale != null)
@@ -447,85 +436,43 @@ namespace CodexTokenMeter
                 shellScale.ScaleX = 1.0 + 0.018 * sx;
                 shellScale.ScaleY = 1.0 + 0.032 * sy;
             }
-            if (chevronRotate != null) chevronRotate.Angle = chevron.X;
             glass.Illuminate(lightX.X / 100, lightY.X / 100, Clamp01(hoverX.X), Clamp01(press.X));
-            StackPanel details = Control<StackPanel>("Details");
-            details.Opacity = Clamp01(detailsFade.X);
-            if (!expanded && detailsFade.X == 0) details.Visibility = Visibility.Collapsed;
-            if (detailsShift != null) detailsShift.Y = 10.0 * detailsLift.X;
-
             return moving;
         }
 
         private void ApplyGeometry()
         {
-            double w = Math.Max(120.0, winW.X), h = Math.Max(60.0, winH.X);
-            EnsureNativeWindow();
-            if (hwnd != IntPtr.Zero)
+            double progress = Clamp01(reveal.X);
+            shell.Width = 256 + 32 * progress;
+            shell.Height = 68 + 180 * progress;
+            if (options.Check)
             {
-                // Move and resize the layered window in one Win32 call. Sizes and anchors are rounded
-                // in device pixels, so the opposite corner stays pinned on every single frame instead
-                // of waiting for WPF's deferred Left/Top/Width/Height sync (which jumps in bursts).
-                int widthPx = (int)Math.Round(w * dpiScale);
-                int heightPx = (int)Math.Round(h * dpiScale);
-                int leftPx = (int)Math.Round(anchorRight * dpiScale) - widthPx;
-                int topPx = (int)Math.Round(anchorBottom * dpiScale) - heightPx;
-                int minLeft = (int)Math.Round(SystemParameters.VirtualScreenLeft * dpiScale);
-                int minTop = (int)Math.Round(SystemParameters.VirtualScreenTop * dpiScale);
-                if (leftPx < minLeft) leftPx = minLeft;
-                if (topPx < minTop) topPx = minTop;
-                SetWindowPos(hwnd, IntPtr.Zero, leftPx, topPx, widthPx, heightPx,
-                    SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
-                return;
+                Window.Width = shell.Width + 24;
+                Window.Height = shell.Height + 24;
             }
-            double left = Math.Max(SystemParameters.VirtualScreenLeft, anchorRight - w);
-            double top = Math.Max(SystemParameters.VirtualScreenTop, anchorBottom - h);
-            if (Math.Abs(Window.Width - w) > 0.01) Window.Width = w;
-            if (Math.Abs(Window.Height - h) > 0.01) Window.Height = h;
-            if (Math.Abs(Window.Left - left) > 0.01) Window.Left = left;
-            if (Math.Abs(Window.Top - top) > 0.01) Window.Top = top;
+            Canvas.SetRight(shell, Math.Min(insetX, Window.Width - shell.Width - 12));
+            Canvas.SetBottom(shell, Math.Min(insetY, Window.Height - shell.Height - 12));
+            chevronRotate.Angle = 180 * progress;
+            // One reversible clock for frame, content and arrow. Don't wrap text
+            // while the viewport is opening, reveal it through the clip instead.
+            double t = Clamp01((progress - 0.12) / 0.76);
+            StackPanel details = Control<StackPanel>("Details");
+            details.Opacity = t * t * (3 - 2 * t);
+            detailsShift.Y = 12 * (1 - progress);
+            if (progress == 0 && !expanded) details.Visibility = Visibility.Collapsed;
         }
 
-        [StructLayout(LayoutKind.Sequential)]
-        private struct NativeRect { public int Left, Top, Right, Bottom; }
-
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
-
-        [DllImport("user32.dll")]
-        private static extern bool GetWindowRect(IntPtr hWnd, out NativeRect rect);
-
-        private const uint SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010, SWP_NOOWNERZORDER = 0x0200;
-
-        private void EnsureNativeWindow()
+        // If the collapsed pill was dragged to the very top/left, move its
+        // invisible host back on screen and compensate before the next expansion.
+        private void FitHost()
         {
-            if (hwnd != IntPtr.Zero || !Window.IsLoaded) return;
-            IntPtr handle = new WindowInteropHelper(Window).Handle;
-            if (handle == IntPtr.Zero) return;
-            HwndSource source = HwndSource.FromHwnd(handle);
-            if (source != null && source.CompositionTarget != null)
-                dpiScale = source.CompositionTarget.TransformToDevice.M11;
-            if (dpiScale <= 0) dpiScale = 1.0;
-            hwnd = handle;
-        }
-
-        private NativeRect CurrentRect()
-        {
-            EnsureNativeWindow();
-            NativeRect rect;
-            if (hwnd != IntPtr.Zero && GetWindowRect(hwnd, out rect)) return rect;
-            rect.Left = (int)Math.Round(Window.Left * dpiScale);
-            rect.Top = (int)Math.Round(Window.Top * dpiScale);
-            rect.Right = (int)Math.Round((Window.Left + Window.Width) * dpiScale);
-            rect.Bottom = (int)Math.Round((Window.Top + Window.Height) * dpiScale);
-            return rect;
-        }
-
-        private void CaptureAnchors()
-        {
-            NativeRect rect = CurrentRect();
-            anchorRight = rect.Right / dpiScale;
-            anchorBottom = rect.Bottom / dpiScale;
+            double dx = Math.Max(0, SystemParameters.VirtualScreenLeft - Window.Left);
+            double dy = Math.Max(0, SystemParameters.VirtualScreenTop - Window.Top);
+            insetX = Canvas.GetRight(shell) + dx;
+            insetY = Canvas.GetBottom(shell) + dy;
+            if (dx > 0) Window.Left += dx;
+            if (dy > 0) Window.Top += dy;
+            ApplyGeometry();
         }
 
         // A fresh value nudges the number itself: the spring is kicked by velocity, so the
@@ -534,8 +481,7 @@ namespace CodexTokenMeter
         {
             if (!Animate || shell == null || shell.ActualWidth <= 0 || shell.ActualHeight <= 0) return;
             Spring bump = element.Name == "TotalRate" ? totalBump : outputBump;
-            bump.Set(0);
-            bump.V = 9.9;
+            bump.V = Math.Min(10, bump.V + 8);
             EnsureMotion();
         }
 
@@ -585,28 +531,19 @@ namespace CodexTokenMeter
         private void ToggleDetails()
         {
             expanded = !expanded;
-            CaptureAnchors();
-            targetWidth = expanded ? 312 : 280;
-            targetHeight = expanded ? 272 : 92;
             StackPanel details = Control<StackPanel>("Details");
             System.Windows.Automation.AutomationProperties.SetName(Control<Grid>("Header"),
                 expanded ? "Token 均速，按空格或回车收起详情" : "Token 均速，按空格或回车展开详情");
-            if (!Animate)
-            {
-                details.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-                details.Opacity = 1;
-                if (detailsShift != null) detailsShift.Y = 0;
-                if (chevronRotate != null) chevronRotate.Angle = expanded ? 180 : 0;
-                winW.Set(targetWidth);
-                winH.Set(targetHeight);
-                ApplyGeometry();
-                return;
-            }
             if (expanded && details.Visibility != Visibility.Visible)
             {
                 details.Opacity = 0;
                 details.Visibility = Visibility.Visible;
-                detailsLift.Set(1);
+            }
+            if (!Animate)
+            {
+                reveal.Set(expanded ? 1 : 0);
+                ApplyGeometry();
+                return;
             }
             EnsureMotion();
         }
@@ -619,13 +556,14 @@ namespace CodexTokenMeter
             MenuItem exit = new MenuItem { Header = "退出" };
             exit.Click += delegate { Window.Close(); };
             menu.Items.Add(pin);
+            if (!options.Check) menu.Items.Add(glass.LiveMenu());
             menu.Items.Add(exit);
             shell.ContextMenu = menu;
             shell.MouseEnter += delegate { pointerInside = true; EnsureMotion(); };
             shell.MouseLeave += delegate
             {
                 pointerInside = false;
-                pointerDown = false;
+                if (!shell.IsMouseCaptured) pointerDown = false;
                 pointerX = pointerY = -1;
                 EnsureMotion();
             };
@@ -638,27 +576,43 @@ namespace CodexTokenMeter
                 pointerInside = true;
                 EnsureMotion();
             };
-            shell.MouseLeftButtonUp += delegate { pointerDown = false; EnsureMotion(); };
+
             Control<Grid>("Header").KeyDown += delegate(object sender, KeyEventArgs e)
             {
+                if (e.IsRepeat) return;
                 if (e.Key == Key.Space || e.Key == Key.Enter) { ToggleDetails(); e.Handled = true; }
                 else if (e.Key == Key.Escape && expanded) { ToggleDetails(); e.Handled = true; }
             };
-            Control<Grid>("Header").MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
+            // A click must not enter the modal Win32 move loop. Capture the
+            // pointer until release, and hand off only a deliberate drag.
+            Point start = new Point();
+            shell.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
             {
-                if (e.ClickCount > 1) return;
-                Control<Grid>("Header").Focus();
-                NativeRect start = CurrentRect();
-                pointerDown = true;
+                Grid header = Control<Grid>("Header");
+                if (!header.IsMouseOver && reveal.V == 0) return;
+                header.Focus();
+                start = e.GetPosition(Window);
+                pointerDown = shell.CaptureMouse();
                 EnsureMotion();
+                e.Handled = true;
+            };
+            shell.LostMouseCapture += delegate { pointerDown = false; EnsureMotion(); };
+            shell.MouseMove += delegate(object sender, MouseEventArgs e)
+            {
+                if (!shell.IsMouseCaptured || e.LeftButton != MouseButtonState.Pressed) return;
+                Vector delta = e.GetPosition(Window) - start;
+                if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                    Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+                shell.ReleaseMouseCapture();
                 try { Window.DragMove(); }
-                catch (InvalidOperationException) { }
-                finally { pointerDown = false; EnsureMotion(); }
-                NativeRect moved = CurrentRect();
-                if (Math.Abs(moved.Right - start.Right) < 3 && Math.Abs(moved.Bottom - start.Bottom) < 3)
-                    ToggleDetails();
-                else
-                    CaptureAnchors();
+                catch (InvalidOperationException) { return; }
+                FitHost();
+            };
+            shell.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e)
+            {
+                if (!shell.IsMouseCaptured) return;
+                shell.ReleaseMouseCapture();
+                ToggleDetails();
                 e.Handled = true;
             };
             Window.Closed += delegate { Dispose(); };
@@ -683,6 +637,9 @@ namespace CodexTokenMeter
 
         public Dictionary<string, object> Diagnostics()
         {
+            // Compile the real embedded shader even in a headless check; no
+            // desktop access or GPU is needed to validate its bytecode.
+            bool shaderReady = new RimEffect(RimEffect.Compile()) != null;
             double collapsedHeight = Window.Height;
             ToggleDetails();
             double expandedHeight = Window.Height;
@@ -706,6 +663,7 @@ namespace CodexTokenMeter
             byte[] collapsedAlpha = PaneAlpha(surface, content);
             return new Dictionary<string, object> {
                 {"TransparentWindow", Window.AllowsTransparency},
+                {"ShaderReady", shaderReady}, {"SamplingDuringCheck", glass.Active},
                 {"CollapsedAlpha", collapsedAlpha},
                 {"RestingAlpha", restingAlpha}, {"PressedAlpha", pressedAlpha},
                 {"ExpandedAngle", angle}, {"CollapsedAngle", chevronRotate.Angle},
@@ -779,6 +737,7 @@ namespace CodexTokenMeter
             if (disposed) return;
             disposed = true;
             if (timer != null) timer.Stop();
+            if (glass != null) glass.Dispose();
             if (motionHooked) StopMotionHook();
             if (client != null) { client.CancelPendingRequests(); client.Dispose(); }
             if (backend != null)
